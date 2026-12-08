@@ -1,0 +1,6 @@
+{
+  "name": "Senior Citizen Digital Assistance System",
+  "description": "A calm, mobile-first digital assistant prototype helping senior citizens with quick SOS help, medicine reminders, voice-guided phone help, and appointment reminders stored privately on their device.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
