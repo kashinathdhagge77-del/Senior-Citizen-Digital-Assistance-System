@@ -26,7 +26,12 @@ A mobile-first, accessible web prototype designed for older adults and users wit
    - Optional contact name and direct-call phone number.
    - In-app reminders and opt-in browser notifications with the same device/browser limit disclosures.
 
-5. **Data and Privacy**
+5. **Bilingual English and Kannada (ಕನ್ನಡ) Support**
+   - Visible language selector in the header, Home screen, and Data & Privacy screen.
+   - Translates all navigation, buttons, form labels, errors, reminders, sample preview items, and voice-guided instructions, using `Noto Sans Kannada` for crisp readability.
+   - Persists the chosen language in `localStorage` across screens and browser reloads, and uses Kannada speech synthesis (`kn-IN`) when supported by the user's browser.
+
+6. **Data and Privacy**
    - All data is stored locally on the user's device via `localStorage`—no login, no backend server, and no external tracking.
    - Includes a **Text Size** toggle (Standard 18px / Larger 21px), a **Restore Sample Preview Data** option, and a **Clear All Data on This Device** action with confirmation.
 

@@ -2,6 +2,7 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  Languages,
   PhoneCall,
   Pill,
   ShieldCheck,
@@ -9,10 +10,12 @@ import {
   Type,
   Volume2,
 } from 'lucide-react';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
   AppPreferences,
   AppScreen,
   AppointmentItem,
+  Language,
   MedicineReminder,
   MedicineStatus,
 } from '../types';
@@ -36,6 +39,7 @@ interface HomeDashboardProps {
     status: 'taken' | 'skipped' | 'upcoming'
   ) => void;
   onToggleTextSize: () => void;
+  onChangeLanguage: (lang: Language) => void;
 }
 
 export function HomeDashboard({
@@ -45,15 +49,23 @@ export function HomeDashboard({
   onNavigate,
   onUpdateMedicineStatus,
   onToggleTextSize,
+  onChangeLanguage,
 }: HomeDashboardProps) {
+  const language = preferences.language;
+  const t = TRANSLATIONS[language];
   const todayKey = getTodayDateKey();
   const todayWeekday = getTodayWeekday();
-  const todayDisplay = new Date().toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const todayWeekdayLabel = t.weekdays[todayWeekday];
+
+  const todayDisplay = new Date().toLocaleDateString(
+    language === 'kn' ? 'kn-IN' : 'en-US',
+    {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }
+  );
 
   const todaysMedicines = sortMedicinesByTime(
     medicines.filter((med) => isMedicineScheduledForDay(med, todayWeekday))
@@ -73,31 +85,65 @@ export function HomeDashboard({
   return (
     <div className="space-y-8">
       {/* Welcoming Intro Section */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 shadow-xs space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <p className="text-sm font-semibold text-[#0f5c5c] tabular-nums">
               {todayDisplay}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
-              Senior Citizen Digital Assistance System
+              {t.appTitleFull}
             </h1>
-            <p className="text-slate-700">
-              Choose one of the four helpers below. Everything you save stays
-              privately on this device.
-            </p>
+            <p className="text-slate-700">{t.homeScreen.introSubtitle}</p>
           </div>
 
-          <div className="shrink-0">
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+            {/* Explicit Language Picker Card on Home for Easy Access */}
+            <div
+              role="group"
+              aria-label={t.languageLabel}
+              className="inline-flex items-center p-1 rounded-xl border-2 border-slate-300 bg-slate-50 min-h-[52px]"
+            >
+              <Languages
+                className="w-5 h-5 text-[#0f5c5c] mx-2 shrink-0"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                onClick={() => onChangeLanguage('en')}
+                aria-pressed={language === 'en'}
+                className={`flex-1 sm:flex-initial min-h-[42px] px-3.5 py-1.5 rounded-lg font-bold transition-colors ${
+                  language === 'en'
+                    ? 'bg-[#0f5c5c] text-white'
+                    : 'text-slate-900 hover:bg-slate-200'
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeLanguage('kn')}
+                aria-pressed={language === 'kn'}
+                className={`flex-1 sm:flex-initial min-h-[42px] px-3.5 py-1.5 rounded-lg font-bold transition-colors ${
+                  language === 'kn'
+                    ? 'bg-[#0f5c5c] text-white'
+                    : 'text-slate-900 hover:bg-slate-200'
+                }`}
+              >
+                ಕನ್ನಡ
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={onToggleTextSize}
-              className="w-full md:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-5 py-3 rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 font-semibold hover:bg-slate-100 active:scale-[0.98] transition-all"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-5 py-3 rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 font-semibold hover:bg-slate-100 active:scale-[0.98] transition-all"
             >
               <Type className="w-5 h-5 text-[#0f5c5c]" aria-hidden="true" />
               <span>
-                Text Size:{' '}
-                {preferences.textSize === 'large' ? 'Larger (On)' : 'Standard'}
+                {preferences.textSize === 'large'
+                  ? t.homeScreen.textSizeLargerOn
+                  : t.homeScreen.textSizeStandard}
               </span>
             </button>
           </div>
@@ -110,7 +156,7 @@ export function HomeDashboard({
           id="main-features-heading"
           className="text-xl sm:text-2xl font-bold text-slate-900"
         >
-          What would you like to do?
+          {t.homeScreen.whatToDo}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
@@ -129,11 +175,9 @@ export function HomeDashboard({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-xl font-bold text-slate-900">
-                  Quick Help and SOS
+                  {t.homeScreen.cards.sosTitle}
                 </h3>
-                <p className="text-slate-700">
-                  Call a trusted person or prepare an urgent help message.
-                </p>
+                <p className="text-slate-700">{t.homeScreen.cards.sosDesc}</p>
               </div>
             </div>
             <ChevronRight
@@ -157,11 +201,9 @@ export function HomeDashboard({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-xl font-bold text-slate-900">
-                  Medicine Reminders
+                  {t.homeScreen.cards.medsTitle}
                 </h3>
-                <p className="text-slate-700">
-                  Check today’s medicines and mark them Taken or Skipped.
-                </p>
+                <p className="text-slate-700">{t.homeScreen.cards.medsDesc}</p>
               </div>
             </div>
             <ChevronRight
@@ -185,11 +227,9 @@ export function HomeDashboard({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-xl font-bold text-slate-900">
-                  Voice-Guided Phone Help
+                  {t.homeScreen.cards.voiceTitle}
                 </h3>
-                <p className="text-slate-700">
-                  Listen to or read simple step-by-step guides for your phone.
-                </p>
+                <p className="text-slate-700">{t.homeScreen.cards.voiceDesc}</p>
               </div>
             </div>
             <ChevronRight
@@ -213,11 +253,9 @@ export function HomeDashboard({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-xl font-bold text-slate-900">
-                  Appointments and Visits
+                  {t.homeScreen.cards.apptsTitle}
                 </h3>
-                <p className="text-slate-700">
-                  See upcoming doctor visits, family plans, and events.
-                </p>
+                <p className="text-slate-700">{t.homeScreen.cards.apptsDesc}</p>
               </div>
             </div>
             <ChevronRight
@@ -234,7 +272,7 @@ export function HomeDashboard({
           id="today-summary-heading"
           className="text-xl sm:text-2xl font-bold text-slate-900"
         >
-          Today’s Upcoming Reminders
+          {t.homeScreen.todaysReminders}
         </h2>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
@@ -242,28 +280,28 @@ export function HomeDashboard({
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-xs">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <h3 className="text-lg font-bold text-slate-900">
-                Today’s Medicines
+                {t.homeScreen.todaysMedicines}
               </h3>
               <button
                 type="button"
                 onClick={() => onNavigate('medicines')}
                 className="min-h-[44px] px-3 py-1.5 text-base font-semibold text-[#0f5c5c] hover:underline whitespace-nowrap shrink-0"
               >
-                Manage All
+                {t.homeScreen.manageAll}
               </button>
             </div>
 
             {todaysMedicines.length === 0 ? (
               <div className="py-4 space-y-3">
                 <p className="text-slate-700">
-                  No medicines are scheduled for today ({todayWeekday}).
+                  {t.homeScreen.noMedsToday(todayWeekdayLabel)}
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate('medicines')}
                   className="inline-flex items-center justify-center min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-900 hover:bg-slate-100"
                 >
-                  Open Medicine Reminders
+                  {t.homeScreen.openMeds}
                 </button>
               </div>
             ) : (
@@ -272,29 +310,32 @@ export function HomeDashboard({
                   const status: MedicineStatus =
                     med.statusByDate[todayKey] ?? 'upcoming';
                   return (
-                    <li key={med.id} className="py-4 first:pt-1 last:pb-1 space-y-3">
+                    <li
+                      key={med.id}
+                      className="py-4 first:pt-1 last:pb-1 space-y-3"
+                    >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="font-bold text-slate-900">
                           {med.name}
                         </span>
                         <span className="text-base font-semibold text-[#0f5c5c] tabular-nums">
-                          {formatTime12h(med.time)}
+                          {formatTime12h(med.time, language)}
                         </span>
                       </div>
 
                       <div className="text-sm font-medium text-slate-700">
                         {status === 'taken' && (
                           <span className="text-[#166534] font-bold">
-                            Status: Taken today
+                            {t.homeScreen.statusTakenToday}
                           </span>
                         )}
                         {status === 'skipped' && (
                           <span className="text-[#92400e] font-bold">
-                            Status: Skipped today
+                            {t.homeScreen.statusSkippedToday}
                           </span>
                         )}
                         {status === 'upcoming' && (
-                          <span>Status: Waiting to be taken</span>
+                          <span>{t.homeScreen.statusWaiting}</span>
                         )}
                         {med.instructions && (
                           <>
@@ -314,7 +355,7 @@ export function HomeDashboard({
                             className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-xl bg-[#166534] text-white font-semibold hover:bg-[#14532d] active:scale-[0.98] transition-all"
                           >
                             <Check className="w-5 h-5" aria-hidden="true" />
-                            <span>Taken</span>
+                            <span>{t.homeScreen.taken}</span>
                           </button>
                           <button
                             type="button"
@@ -327,7 +368,7 @@ export function HomeDashboard({
                               className="w-5 h-5"
                               aria-hidden="true"
                             />
-                            <span>Skip</span>
+                            <span>{t.homeScreen.skip}</span>
                           </button>
                         </div>
                       ) : (
@@ -338,7 +379,7 @@ export function HomeDashboard({
                           }
                           className="min-h-[44px] px-3 py-1.5 text-sm font-semibold text-slate-700 underline hover:text-slate-900"
                         >
-                          Undo status for today
+                          {t.homeScreen.undoToday}
                         </button>
                       )}
                     </li>
@@ -353,52 +394,55 @@ export function HomeDashboard({
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <h3 className="text-lg font-bold text-slate-900">
                 {todaysAppointments.length > 0
-                  ? 'Today’s Appointments & Visits'
-                  : 'Next Upcoming Appointments'}
+                  ? t.homeScreen.todaysAppts
+                  : t.homeScreen.nextAppts}
               </h3>
               <button
                 type="button"
                 onClick={() => onNavigate('appointments')}
                 className="min-h-[44px] px-3 py-1.5 text-base font-semibold text-[#0f5c5c] hover:underline whitespace-nowrap shrink-0"
               >
-                Manage All
+                {t.homeScreen.manageAll}
               </button>
             </div>
 
             {previewAppointments.length === 0 ? (
               <div className="py-4 space-y-3">
                 <p className="text-slate-700">
-                  You have no upcoming appointments or visits saved right now.
+                  {t.homeScreen.noUpcomingAppts}
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate('appointments')}
                   className="inline-flex items-center justify-center min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-900 hover:bg-slate-100"
                 >
-                  Add an Appointment or Visit
+                  {t.homeScreen.addApptBtn}
                 </button>
               </div>
             ) : (
               <ul className="divide-y divide-slate-200">
                 {previewAppointments.map((appt) => (
-                  <li key={appt.id} className="py-4 first:pt-1 last:pb-1 space-y-1.5">
+                  <li
+                    key={appt.id}
+                    className="py-4 first:pt-1 last:pb-1 space-y-1.5"
+                  >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="font-bold text-slate-900">
                         {appt.title}
                       </span>
                       <span className="text-base font-semibold text-[#0f5c5c] tabular-nums">
-                        {formatTime12h(appt.time)}
+                        {formatTime12h(appt.time, language)}
                       </span>
                     </div>
                     <p className="text-sm text-slate-700">
-                      <span>{appt.category}</span>
+                      <span>{t.categories[appt.category]}</span>
                       <span aria-hidden="true"> · </span>
                       <span className="tabular-nums">
-                        {formatReadableDate(appt.date)}
+                        {formatReadableDate(appt.date, language)}
                       </span>
                     </p>
                     <p className="text-sm text-slate-700">
-                      Place: {appt.place}
+                      {t.common.placeLabel}: {appt.place}
                     </p>
                   </li>
                 ))}
@@ -416,9 +460,8 @@ export function HomeDashboard({
             aria-hidden="true"
           />
           <p className="text-base text-slate-800">
-            <strong>Your privacy:</strong> Your contacts, medicines, and
-            appointments are saved only on this device. Nothing is sent to an
-            external server.
+            <strong>{t.homeScreen.privacyTitle}</strong>{' '}
+            {t.homeScreen.privacyBody}
           </p>
         </div>
         <button
@@ -426,7 +469,7 @@ export function HomeDashboard({
           onClick={() => onNavigate('privacy')}
           className="min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-50 whitespace-nowrap shrink-0"
         >
-          Manage Device Data
+          {t.homeScreen.manageDeviceData}
         </button>
       </section>
     </div>

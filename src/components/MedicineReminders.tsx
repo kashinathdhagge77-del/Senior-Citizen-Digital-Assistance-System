@@ -9,8 +9,10 @@ import {
   SkipForward,
   Trash2,
 } from 'lucide-react';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
   AppScreen,
+  Language,
   MedicineReminder,
   MedicineStatus,
   Weekday,
@@ -28,6 +30,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { NotificationControlBox } from './NotificationControlBox';
 
 interface MedicineRemindersProps {
+  language: Language;
   medicines: MedicineReminder[];
   notificationsEnabled: boolean;
   permissionState: NotificationPermission | 'unsupported';
@@ -42,6 +45,7 @@ interface MedicineRemindersProps {
 }
 
 export function MedicineReminders({
+  language,
   medicines,
   notificationsEnabled,
   permissionState,
@@ -51,8 +55,11 @@ export function MedicineReminders({
   onDisableNotifications,
   onNavigate,
 }: MedicineRemindersProps) {
+  const t = TRANSLATIONS[language];
+  const m = t.medicinesScreen;
   const todayKey = getTodayDateKey();
   const todayWeekday = getTodayWeekday();
+  const todayWeekdayLabel = t.weekdays[todayWeekday];
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -60,7 +67,9 @@ export function MedicineReminders({
   const [timeInput, setTimeInput] = useState('09:00');
   const [instructionsInput, setInstructionsInput] = useState('');
   const [repeatDays, setRepeatDays] = useState<Weekday[]>([]);
-  const [formError, setFormError] = useState('');
+  const [formErrorKey, setFormErrorKey] = useState<'none' | 'name' | 'time'>(
+    'none'
+  );
 
   const [medicineToDelete, setMedicineToDelete] =
     useState<MedicineReminder | null>(null);
@@ -79,7 +88,7 @@ export function MedicineReminders({
     setTimeInput('09:00');
     setInstructionsInput('');
     setRepeatDays([]);
-    setFormError('');
+    setFormErrorKey('none');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -90,7 +99,7 @@ export function MedicineReminders({
     setTimeInput(med.time);
     setInstructionsInput(med.instructions);
     setRepeatDays(med.repeatDays);
-    setFormError('');
+    setFormErrorKey('none');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -108,25 +117,25 @@ export function MedicineReminders({
     const trimmedInstructions = instructionsInput.trim();
 
     if (!trimmedName) {
-      setFormError('Please enter the medicine name.');
+      setFormErrorKey('name');
       return;
     }
     if (!trimmedTime) {
-      setFormError('Please choose a reminder time.');
+      setFormErrorKey('time');
       return;
     }
 
     if (editingId) {
-      const updated = medicines.map((m) =>
-        m.id === editingId
+      const updated = medicines.map((item) =>
+        item.id === editingId
           ? {
-              ...m,
+              ...item,
               name: trimmedName,
               time: trimmedTime,
               instructions: trimmedInstructions,
               repeatDays,
             }
-          : m
+          : item
       );
       onSaveMedicines(updated);
     } else {
@@ -143,33 +152,31 @@ export function MedicineReminders({
 
     setShowForm(false);
     setEditingId(null);
-    setFormError('');
+    setFormErrorKey('none');
   };
 
   const confirmDelete = () => {
     if (!medicineToDelete) return;
-    onSaveMedicines(medicines.filter((m) => m.id !== medicineToDelete.id));
+    onSaveMedicines(medicines.filter((item) => item.id !== medicineToDelete.id));
     setMedicineToDelete(null);
   };
 
   const formatRepeatSummary = (days: Weekday[]): string => {
-    if (!days || days.length === 0 || days.length === 7) return 'Every day';
-    return days.join(', ');
+    if (!days || days.length === 0 || days.length === 7) {
+      return t.common.everyDay;
+    }
+    return days.map((d) => t.weekdays[d]).join(', ');
   };
 
   return (
     <div className="space-y-7">
-      {/* Header */}
       <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-              Medicine Reminders
+              {m.title}
             </h1>
-            <p className="text-slate-700">
-              Keep track of your daily medicines and mark each one Taken or
-              Skipped.
-            </p>
+            <p className="text-slate-700">{m.subtitle}</p>
           </div>
           {!showForm && (
             <button
@@ -178,19 +185,17 @@ export function MedicineReminders({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[52px] px-5 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747] active:scale-[0.98] transition-all shrink-0"
             >
               <Plus className="w-5 h-5" aria-hidden="true" />
-              <span>Add Medicine</span>
+              <span>{m.addBtn}</span>
             </button>
           )}
         </div>
 
-        {/* Medical Safety Disclaimer */}
         <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 text-sm text-slate-800">
-          <strong>Important:</strong> This tool is a personal reminder list
-          only. It does not recommend medicines, change doses, or give medical
-          advice. Enter only the schedule given by your doctor or pharmacist.
+          <strong>{m.disclaimerPrefix}</strong> {m.disclaimerBody}
         </div>
 
         <NotificationControlBox
+          language={language}
           notificationsEnabled={notificationsEnabled}
           permissionState={permissionState}
           onRequestEnable={onRequestNotifications}
@@ -198,7 +203,6 @@ export function MedicineReminders({
         />
       </section>
 
-      {/* Add / Edit Medicine Form */}
       {showForm && (
         <form
           onSubmit={handleSave}
@@ -206,10 +210,10 @@ export function MedicineReminders({
           className="bg-white rounded-2xl border-2 border-[#0f5c5c] p-5 sm:p-6 space-y-5 shadow-xs"
         >
           <h2 className="text-xl font-bold text-slate-900">
-            {editingId ? 'Edit Medicine Reminder' : 'Add a Medicine Reminder'}
+            {editingId ? m.editFormTitle : m.addFormTitle}
           </h2>
 
-          {formError && (
+          {formErrorKey !== 'none' && (
             <div
               role="alert"
               className="flex items-start gap-2.5 bg-red-50 border border-red-300 rounded-xl p-4 text-red-900 font-medium"
@@ -218,7 +222,9 @@ export function MedicineReminders({
                 className="w-5 h-5 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
-              <span>{formError}</span>
+              <span>
+                {formErrorKey === 'name' ? m.errNameRequired : m.errTimeRequired}
+              </span>
             </div>
           )}
 
@@ -228,14 +234,14 @@ export function MedicineReminders({
                 htmlFor="med-name"
                 className="block font-semibold text-slate-900 mb-1.5"
               >
-                Medicine Name (Required)
+                {m.nameLabel}
               </label>
               <input
                 id="med-name"
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="For example: Morning Vitamin D"
+                placeholder={m.namePlaceholder}
                 className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
                 required
               />
@@ -246,7 +252,7 @@ export function MedicineReminders({
                 htmlFor="med-time"
                 className="block font-semibold text-slate-900 mb-1.5"
               >
-                Reminder Time (Required)
+                {m.timeLabel}
               </label>
               <input
                 id="med-time"
@@ -264,21 +270,21 @@ export function MedicineReminders({
               htmlFor="med-instructions"
               className="block font-semibold text-slate-900 mb-1.5"
             >
-              Simple Instructions (Optional)
+              {m.instructionsLabel}
             </label>
             <input
               id="med-instructions"
               type="text"
               value={instructionsInput}
               onChange={(e) => setInstructionsInput(e.target.value)}
-              placeholder="For example: Take after breakfast with water"
+              placeholder={m.instructionsPlaceholder}
               className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
             />
           </div>
 
           <fieldset className="space-y-2.5">
             <legend className="font-semibold text-slate-900">
-              Repeat Days (Leave all unchecked for Every Day)
+              {m.repeatLegend}
             </legend>
             <div className="flex flex-wrap gap-2">
               {WEEKDAYS.map((day) => {
@@ -289,19 +295,19 @@ export function MedicineReminders({
                     type="button"
                     onClick={() => toggleRepeatDay(day)}
                     aria-pressed={active}
-                    className={`min-h-[48px] min-w-[56px] px-3.5 py-2 rounded-xl border-2 font-semibold transition-all ${
+                    className={`min-h-[48px] min-w-[60px] px-3.5 py-2 rounded-xl border-2 font-semibold transition-all ${
                       active
                         ? 'border-[#0f5c5c] bg-[#0f5c5c] text-white'
                         : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    {day}
+                    {t.weekdays[day]}
                   </button>
                 );
               })}
             </div>
             <p className="text-sm text-slate-700">
-              Selected schedule: {formatRepeatSummary(repeatDays)}
+              {m.selectedSchedule} {formatRepeatSummary(repeatDays)}
             </p>
           </fieldset>
 
@@ -311,29 +317,28 @@ export function MedicineReminders({
               onClick={() => {
                 setShowForm(false);
                 setEditingId(null);
-                setFormError('');
+                setFormErrorKey('none');
               }}
               className="w-full sm:w-auto min-h-[52px] px-5 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               className="w-full sm:w-auto min-h-[52px] px-6 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747]"
             >
-              {editingId ? 'Save Changes' : 'Save Medicine Reminder'}
+              {editingId ? t.common.saveChanges : m.saveReminder}
             </button>
           </div>
         </form>
       )}
 
-      {/* Daily List */}
       <section aria-labelledby="daily-meds-heading" className="space-y-4">
         <h2
           id="daily-meds-heading"
           className="text-xl sm:text-2xl font-bold text-slate-900"
         >
-          Today’s Schedule ({todayWeekday})
+          {m.todaysSchedule(todayWeekdayLabel)}
         </h2>
 
         {medicines.length === 0 ? (
@@ -346,22 +351,17 @@ export function MedicineReminders({
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
               <h3 className="text-xl font-bold text-slate-900">
-                No medicine reminders yet
+                {m.emptyTitle}
               </h3>
-              <p className="text-slate-700">
-                Tap "Add Medicine" above to add your first medicine name, time,
-                and simple instructions.
-              </p>
+              <p className="text-slate-700">{m.emptyDesc}</p>
             </div>
           </div>
         ) : todaysMedicines.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-2">
             <p className="font-semibold text-slate-900">
-              No medicines are scheduled for {todayWeekday}.
+              {m.noMedsTodayTitle(todayWeekdayLabel)}
             </p>
-            <p className="text-slate-700">
-              Your reminders scheduled for other days are listed below.
-            </p>
+            <p className="text-slate-700">{m.noMedsTodayDesc}</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -381,7 +381,7 @@ export function MedicineReminders({
                       </h3>
                       <p className="text-base text-slate-700">
                         <span className="font-semibold text-[#0f5c5c] tabular-nums">
-                          {formatTime12h(med.time)}
+                          {formatTime12h(med.time, language)}
                         </span>
                         <span aria-hidden="true"> · </span>
                         <span>{formatRepeatSummary(med.repeatDays)}</span>
@@ -392,19 +392,17 @@ export function MedicineReminders({
                       {status === 'taken' && (
                         <span className="inline-flex items-center gap-1.5 text-[#166534]">
                           <Check className="w-5 h-5" aria-hidden="true" />
-                          <span>Status: Taken today</span>
+                          <span>{m.statusTaken}</span>
                         </span>
                       )}
                       {status === 'skipped' && (
                         <span className="inline-flex items-center gap-1.5 text-[#92400e]">
                           <SkipForward className="w-5 h-5" aria-hidden="true" />
-                          <span>Status: Skipped today</span>
+                          <span>{m.statusSkipped}</span>
                         </span>
                       )}
                       {status === 'upcoming' && (
-                        <span className="text-slate-700">
-                          Status: Upcoming
-                        </span>
+                        <span className="text-slate-700">{m.statusUpcoming}</span>
                       )}
                     </div>
                   </div>
@@ -415,7 +413,6 @@ export function MedicineReminders({
                     </p>
                   )}
 
-                  {/* Large Taken / Skip Actions */}
                   <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
                     {status === 'upcoming' ? (
                       <>
@@ -427,7 +424,7 @@ export function MedicineReminders({
                           className="flex-1 inline-flex items-center justify-center gap-2 min-h-[54px] px-5 py-3 rounded-xl bg-[#166534] text-white font-bold hover:bg-[#14532d] active:scale-[0.98] transition-all"
                         >
                           <Check className="w-5 h-5" aria-hidden="true" />
-                          <span>Taken</span>
+                          <span>{m.takenBtn}</span>
                         </button>
                         <button
                           type="button"
@@ -437,7 +434,7 @@ export function MedicineReminders({
                           className="flex-1 inline-flex items-center justify-center gap-2 min-h-[54px] px-5 py-3 rounded-xl border-2 border-amber-700 bg-amber-50 text-amber-950 font-bold hover:bg-amber-100 active:scale-[0.98] transition-all"
                         >
                           <SkipForward className="w-5 h-5" aria-hidden="true" />
-                          <span>Skip</span>
+                          <span>{m.skipBtn}</span>
                         </button>
                       </>
                     ) : (
@@ -448,7 +445,7 @@ export function MedicineReminders({
                         }
                         className="inline-flex items-center justify-center min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-900 font-semibold hover:bg-slate-100"
                       >
-                        Reset Today’s Status
+                        {m.resetStatusBtn}
                       </button>
                     )}
 
@@ -459,7 +456,7 @@ export function MedicineReminders({
                         className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
                       >
                         <Edit3 className="w-4 h-4" aria-hidden="true" />
-                        <span>Edit</span>
+                        <span>{t.common.edit}</span>
                       </button>
                       <button
                         type="button"
@@ -467,7 +464,7 @@ export function MedicineReminders({
                         className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-red-300 bg-red-50 text-red-900 font-semibold hover:bg-red-100"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        <span>Delete</span>
+                        <span>{t.common.delete}</span>
                       </button>
                     </div>
                   </div>
@@ -478,7 +475,6 @@ export function MedicineReminders({
         )}
       </section>
 
-      {/* Other Days' Medicines so they remain editable */}
       {otherDayMedicines.length > 0 && (
         <section
           aria-labelledby="other-days-meds-heading"
@@ -488,7 +484,7 @@ export function MedicineReminders({
             id="other-days-meds-heading"
             className="text-xl font-bold text-slate-900"
           >
-            Scheduled for Other Days
+            {m.otherDaysHeading}
           </h2>
           <div className="space-y-3">
             {otherDayMedicines.map((med) => (
@@ -502,10 +498,12 @@ export function MedicineReminders({
                   </h3>
                   <p className="text-slate-700">
                     <span className="font-semibold tabular-nums">
-                      {formatTime12h(med.time)}
+                      {formatTime12h(med.time, language)}
                     </span>
                     <span aria-hidden="true"> · </span>
-                    <span>Days: {formatRepeatSummary(med.repeatDays)}</span>
+                    <span>
+                      {m.daysPrefix} {formatRepeatSummary(med.repeatDays)}
+                    </span>
                   </p>
                   {med.instructions && (
                     <p className="text-sm text-slate-700">{med.instructions}</p>
@@ -519,7 +517,7 @@ export function MedicineReminders({
                     className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
                   >
                     <Edit3 className="w-4 h-4" aria-hidden="true" />
-                    <span>Edit</span>
+                    <span>{t.common.edit}</span>
                   </button>
                   <button
                     type="button"
@@ -527,7 +525,7 @@ export function MedicineReminders({
                     className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-xl border border-red-300 bg-red-50 text-red-900 font-semibold hover:bg-red-100"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
-                    <span>Delete</span>
+                    <span>{t.common.delete}</span>
                   </button>
                 </div>
               </article>
@@ -543,20 +541,18 @@ export function MedicineReminders({
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
         >
           <Home className="w-5 h-5" aria-hidden="true" />
-          <span>Return to Home Screen</span>
+          <span>{t.returnHome}</span>
         </button>
       </div>
 
       <ConfirmDialog
         open={medicineToDelete !== null}
-        title="Delete Medicine Reminder?"
+        title={m.deleteTitle}
         description={
-          medicineToDelete
-            ? `Are you sure you want to delete "${medicineToDelete.name}"?`
-            : ''
+          medicineToDelete ? m.deleteDesc(medicineToDelete.name) : ''
         }
-        confirmLabel="Yes, Delete"
-        cancelLabel="Keep Reminder"
+        confirmLabel={t.common.yesDelete}
+        cancelLabel={m.keepReminder}
         tone="danger"
         onConfirm={confirmDelete}
         onCancel={() => setMedicineToDelete(null)}

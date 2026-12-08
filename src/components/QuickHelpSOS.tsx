@@ -13,7 +13,8 @@ import {
   Trash2,
   UserPlus,
 } from 'lucide-react';
-import { AppScreen, TrustedContact } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
+import { AppScreen, Language, TrustedContact } from '../types';
 import {
   createId,
   isValidPhoneInput,
@@ -22,6 +23,7 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface QuickHelpSOSProps {
+  language: Language;
   contacts: TrustedContact[];
   onSaveContacts: (contacts: TrustedContact[]) => void;
   onNavigate: (screen: AppScreen) => void;
@@ -32,14 +34,18 @@ interface LocationState {
   latitude?: number;
   longitude?: number;
   accuracyMeters?: number;
-  errorMessage?: string;
+  errorType?: 'unsupported' | 'denied' | 'timeout' | 'generic';
 }
 
 export function QuickHelpSOS({
+  language,
   contacts,
   onSaveContacts,
   onNavigate,
 }: QuickHelpSOSProps) {
+  const t = TRANSLATIONS[language];
+  const s = t.sosScreen;
+
   const [sosStep, setSosStep] = useState<'idle' | 'confirm'>('idle');
   const [selectedContactId, setSelectedContactId] = useState<string>(
     contacts[0]?.id ?? ''
@@ -51,15 +57,15 @@ export function QuickHelpSOS({
     useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
 
-  // Add / Edit Contact Form State
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState('');
   const [relationshipInput, setRelationshipInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
-  const [formError, setFormError] = useState('');
+  const [formErrorKey, setFormErrorKey] = useState<'none' | 'name' | 'phone'>(
+    'none'
+  );
 
-  // Delete confirmation state
   const [contactToDelete, setContactToDelete] =
     useState<TrustedContact | null>(null);
 
@@ -72,6 +78,7 @@ export function QuickHelpSOS({
     setIncludeLocationInMessage(false);
     setCopiedMessage(false);
     setSosStep('confirm');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const closeSosConfirmation = () => {
@@ -85,8 +92,7 @@ export function QuickHelpSOS({
     if (!('geolocation' in navigator)) {
       setLocationState({
         status: 'error',
-        errorMessage:
-          'This browser does not support checking your location. You can still call or write a message without location.',
+        errorType: 'unsupported',
       });
       return;
     }
@@ -102,18 +108,15 @@ export function QuickHelpSOS({
         });
       },
       (err) => {
-        let message =
-          'Could not get your location right now. You can still call or send a message without it.';
+        let errorType: LocationState['errorType'] = 'generic';
         if (err.code === err.PERMISSION_DENIED) {
-          message =
-            'Location permission was not granted. Your location was not read or shared.';
+          errorType = 'denied';
         } else if (err.code === err.TIMEOUT) {
-          message =
-            'Finding your location took too long. Please try again or continue without location.';
+          errorType = 'timeout';
         }
         setLocationState({
           status: 'error',
-          errorMessage: message,
+          errorType,
         });
       },
       {
@@ -124,9 +127,17 @@ export function QuickHelpSOS({
     );
   };
 
+  const getLocationErrorText = (
+    errorType?: LocationState['errorType']
+  ): string => {
+    if (errorType === 'unsupported') return s.confirmScreen.locUnsupported;
+    if (errorType === 'denied') return s.confirmScreen.locDenied;
+    if (errorType === 'timeout') return s.confirmScreen.locTimeout;
+    return s.confirmScreen.locGenericErr;
+  };
+
   const buildHelpMessage = (): string => {
-    const base =
-      'Hello, I need some help right now. Please call me back or check on me when you can.';
+    const base = s.confirmScreen.defaultHelpMessage;
     if (
       includeLocationInMessage &&
       locationState.status === 'ready' &&
@@ -135,7 +146,7 @@ export function QuickHelpSOS({
     ) {
       const lat = locationState.latitude.toFixed(5);
       const lon = locationState.longitude.toFixed(5);
-      return `${base} My approximate location coordinates: ${lat}, ${lon}.`;
+      return `${base}${s.confirmScreen.locationSuffix(lat, lon)}`;
     }
     return base;
   };
@@ -155,7 +166,7 @@ export function QuickHelpSOS({
     setNameInput('');
     setRelationshipInput('');
     setPhoneInput('');
-    setFormError('');
+    setFormErrorKey('none');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -165,7 +176,7 @@ export function QuickHelpSOS({
     setNameInput(contact.name);
     setRelationshipInput(contact.relationship);
     setPhoneInput(contact.phone);
-    setFormError('');
+    setFormErrorKey('none');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -177,13 +188,11 @@ export function QuickHelpSOS({
     const trimmedRel = relationshipInput.trim();
 
     if (!trimmedName) {
-      setFormError('Please enter the contact’s name.');
+      setFormErrorKey('name');
       return;
     }
     if (!trimmedPhone || !isValidPhoneInput(trimmedPhone)) {
-      setFormError(
-        'Please enter a valid phone number (at least 3 digits, for example 555-0142).'
-      );
+      setFormErrorKey('phone');
       return;
     }
 
@@ -211,17 +220,15 @@ export function QuickHelpSOS({
 
     setShowForm(false);
     setEditingId(null);
-    setFormError('');
+    setFormErrorKey('none');
   };
 
   const confirmDeleteContact = () => {
     if (!contactToDelete) return;
-    const filtered = contacts.filter((c) => c.id !== contactToDelete.id);
-    onSaveContacts(filtered);
+    onSaveContacts(contacts.filter((c) => c.id !== contactToDelete.id));
     setContactToDelete(null);
   };
 
-  // SOS Confirmation View (Prevents accidental taps and gives clear choices)
   if (sosStep === 'confirm') {
     const messageBody = buildHelpMessage();
     const smsHref = effectiveSelectedContact
@@ -248,46 +255,34 @@ export function QuickHelpSOS({
                 id="sos-confirm-heading"
                 className="text-2xl sm:text-3xl font-bold text-slate-900"
               >
-                Confirm Quick Help / SOS
+                {s.confirmScreen.heading}
               </h1>
-              <p className="text-slate-800">
-                Nothing has been called or sent yet. Choose a contact below to
-                open your phone or message app, or tap Cancel to go back safely.
-              </p>
+              <p className="text-slate-800">{s.confirmScreen.intro}</p>
             </div>
           </div>
 
-          {/* Cancel First for Easy Accidental-Tap Recovery */}
           <button
             type="button"
             onClick={closeSosConfirmation}
             className="w-full min-h-[56px] px-5 py-3.5 rounded-xl border-2 border-slate-400 bg-slate-100 text-slate-900 font-bold hover:bg-slate-200 active:scale-[0.98] transition-all"
           >
-            Cancel — Go Back Safely
+            {s.confirmScreen.cancelSafeBtn}
           </button>
 
-          {/* Honest Disclaimer */}
           <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-base text-slate-900 space-y-1">
-            <p className="font-bold">Important Note:</p>
-            <p>
-              This feature opens your device’s own calling or messaging app. It
-              depends on your device, browser, permissions, and network
-              connection, and <strong>does not replace official emergency services</strong>{' '}
-              (such as 911, 112, or 999).
-            </p>
+            <p className="font-bold">{s.confirmScreen.importantTitle}</p>
+            <p>{s.confirmScreen.importantBody}</p>
           </div>
 
-          {/* Contact Selection */}
           <div className="space-y-3">
             <h2 className="text-lg font-bold text-slate-900">
-              1. Who would you like to contact?
+              {s.confirmScreen.step1Heading}
             </h2>
 
             {contacts.length === 0 ? (
               <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 space-y-3">
                 <p className="text-slate-800">
-                  You do not have any trusted contacts saved yet. You can go back
-                  to add one, or use the message preparation box below.
+                  {s.confirmScreen.noContactsHint}
                 </p>
               </div>
             ) : (
@@ -322,16 +317,11 @@ export function QuickHelpSOS({
             )}
           </div>
 
-          {/* Optional Location Check (Only with explicit permission) */}
           <div className="space-y-3 border-t border-slate-200 pt-5">
             <h2 className="text-lg font-bold text-slate-900">
-              2. Optional: Check your location for a message
+              {s.confirmScreen.step2Heading}
             </h2>
-            <p className="text-slate-700">
-              Your location is never tracked in the background. If you tap the
-              button below, your browser will ask your permission once so you can
-              see your coordinates before deciding whether to include them.
-            </p>
+            <p className="text-slate-700">{s.confirmScreen.step2Desc}</p>
 
             <button
               type="button"
@@ -342,8 +332,8 @@ export function QuickHelpSOS({
               <MapPin className="w-5 h-5 text-[#0f5c5c]" aria-hidden="true" />
               <span>
                 {locationState.status === 'loading'
-                  ? 'Checking your location...'
-                  : 'Check My Current Location (Optional)'}
+                  ? s.confirmScreen.locChecking
+                  : s.confirmScreen.locCheckBtn}
               </span>
             </button>
 
@@ -352,7 +342,7 @@ export function QuickHelpSOS({
                 role="alert"
                 className="bg-red-50 border border-red-300 rounded-xl p-4 text-red-900"
               >
-                {locationState.errorMessage}
+                {getLocationErrorText(locationState.errorType)}
               </div>
             )}
 
@@ -361,13 +351,14 @@ export function QuickHelpSOS({
               locationState.longitude !== undefined && (
                 <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 space-y-3">
                   <p className="font-semibold text-slate-900">
-                    Your device reported this location:
+                    {s.confirmScreen.locReported}
                   </p>
                   <p className="text-base text-slate-800 tabular-nums">
-                    Latitude: {locationState.latitude.toFixed(5)} · Longitude:{' '}
-                    {locationState.longitude.toFixed(5)}
-                    {locationState.accuracyMeters !== undefined &&
-                      ` (within about ${locationState.accuracyMeters} meters)`}
+                    {s.confirmScreen.locCoords(
+                      locationState.latitude.toFixed(5),
+                      locationState.longitude.toFixed(5),
+                      locationState.accuracyMeters
+                    )}
                   </p>
                   <label className="flex items-start gap-3 cursor-pointer py-1">
                     <input
@@ -379,22 +370,21 @@ export function QuickHelpSOS({
                       className="w-6 h-6 mt-0.5 accent-[#0f5c5c] shrink-0"
                     />
                     <span className="font-semibold text-slate-900">
-                      Include these coordinates in my prepared help message
+                      {s.confirmScreen.locIncludeCheckbox}
                     </span>
                   </label>
                 </div>
               )}
           </div>
 
-          {/* Action Links (Call or Prepare Message) */}
           <div className="space-y-4 border-t border-slate-200 pt-5">
             <h2 className="text-lg font-bold text-slate-900">
-              3. Open your phone or messaging app
+              {s.confirmScreen.step3Heading}
             </h2>
 
             <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 space-y-2">
               <p className="text-sm font-semibold text-slate-700">
-                Message text that will be prepared:
+                {s.confirmScreen.preparedMessageLabel}
               </p>
               <p className="text-slate-900">{messageBody}</p>
             </div>
@@ -408,7 +398,9 @@ export function QuickHelpSOS({
                   className="flex-1 inline-flex items-center justify-center gap-2.5 min-h-[56px] px-5 py-3.5 rounded-xl bg-red-700 text-white font-bold hover:bg-red-800 active:scale-[0.98] transition-all text-center"
                 >
                   <Phone className="w-5 h-5 shrink-0" aria-hidden="true" />
-                  <span>Open Phone App to Call {effectiveSelectedContact.name}</span>
+                  <span>
+                    {s.confirmScreen.callAppBtn(effectiveSelectedContact.name)}
+                  </span>
                 </a>
               )}
 
@@ -422,17 +414,14 @@ export function QuickHelpSOS({
                 />
                 <span>
                   {effectiveSelectedContact
-                    ? `Prepare Text Message to ${effectiveSelectedContact.name}`
-                    : 'Prepare Text Message'}
+                    ? s.confirmScreen.smsAppToBtn(effectiveSelectedContact.name)
+                    : s.confirmScreen.smsAppBtn}
                 </span>
               </a>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <p className="text-sm text-slate-700">
-                Tapping above opens your phone or SMS app. You still press Call
-                or Send inside that app.
-              </p>
+              <p className="text-sm text-slate-700">{s.confirmScreen.smsHint}</p>
               <button
                 type="button"
                 onClick={handleCopyMessage}
@@ -444,12 +433,12 @@ export function QuickHelpSOS({
                       className="w-5 h-5 text-[#166534]"
                       aria-hidden="true"
                     />
-                    <span>Message Copied</span>
+                    <span>{s.confirmScreen.copiedBtn}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-5 h-5" aria-hidden="true" />
-                    <span>Copy Message Text</span>
+                    <span>{s.confirmScreen.copyBtn}</span>
                   </>
                 )}
               </button>
@@ -462,16 +451,12 @@ export function QuickHelpSOS({
 
   return (
     <div className="space-y-8">
-      {/* Page Header & Prominent SOS Button */}
       <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 space-y-5 shadow-xs">
         <div className="space-y-2">
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            Quick Help and SOS
+            {s.title}
           </h1>
-          <p className="text-slate-700">
-            Call one of your trusted people quickly, or tap the SOS Help button
-            to review call and message options.
-          </p>
+          <p className="text-slate-700">{s.subtitle}</p>
         </div>
 
         <button
@@ -480,25 +465,19 @@ export function QuickHelpSOS({
           className="w-full min-h-[68px] px-6 py-4 rounded-2xl bg-red-700 text-white text-xl font-bold hover:bg-red-800 active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-sm"
         >
           <ShieldAlert className="w-7 h-7 shrink-0" aria-hidden="true" />
-          <span>SOS — Get Help Now</span>
+          <span>{s.sosButton}</span>
         </button>
 
-        <p className="text-sm text-slate-700">
-          For your safety, tapping SOS opens a confirmation screen first so you
-          do not call someone by accident. This tool depends on your device,
-          browser, permissions, and network connection, and does not replace
-          official emergency services.
-        </p>
+        <p className="text-sm text-slate-700">{s.sosSafetyNote}</p>
       </section>
 
-      {/* Trusted Contacts Section */}
       <section aria-labelledby="trusted-contacts-heading" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2
             id="trusted-contacts-heading"
             className="text-xl sm:text-2xl font-bold text-slate-900"
           >
-            Trusted Contacts
+            {s.trustedContacts}
           </h2>
           {!showForm && (
             <button
@@ -507,12 +486,11 @@ export function QuickHelpSOS({
               className="inline-flex items-center justify-center gap-2 min-h-[52px] px-5 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747] active:scale-[0.98] transition-all"
             >
               <Plus className="w-5 h-5" aria-hidden="true" />
-              <span>Add Trusted Contact</span>
+              <span>{s.addTrustedContact}</span>
             </button>
           )}
         </div>
 
-        {/* Add / Edit Contact Form */}
         {showForm && (
           <form
             onSubmit={handleSaveContact}
@@ -520,10 +498,10 @@ export function QuickHelpSOS({
             className="bg-white rounded-2xl border-2 border-[#0f5c5c] p-5 sm:p-6 space-y-5 shadow-xs"
           >
             <h3 className="text-xl font-bold text-slate-900">
-              {editingId ? 'Edit Trusted Contact' : 'Add a Trusted Contact'}
+              {editingId ? s.editFormTitle : s.addFormTitle}
             </h3>
 
-            {formError && (
+            {formErrorKey !== 'none' && (
               <div
                 role="alert"
                 className="flex items-start gap-2.5 bg-red-50 border border-red-300 rounded-xl p-4 text-red-900 font-medium"
@@ -532,7 +510,11 @@ export function QuickHelpSOS({
                   className="w-5 h-5 shrink-0 mt-0.5"
                   aria-hidden="true"
                 />
-                <span>{formError}</span>
+                <span>
+                  {formErrorKey === 'name'
+                    ? s.errNameRequired
+                    : s.errPhoneInvalid}
+                </span>
               </div>
             )}
 
@@ -542,14 +524,14 @@ export function QuickHelpSOS({
                   htmlFor="contact-name"
                   className="block font-semibold text-slate-900 mb-1.5"
                 >
-                  Full Name (Required)
+                  {s.fullNameLabel}
                 </label>
                 <input
                   id="contact-name"
                   type="text"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="For example: Asha Devi"
+                  placeholder={s.fullNamePlaceholder}
                   className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
                   required
                 />
@@ -560,14 +542,14 @@ export function QuickHelpSOS({
                   htmlFor="contact-relationship"
                   className="block font-semibold text-slate-900 mb-1.5"
                 >
-                  Who is this person? (Optional)
+                  {s.relLabel}
                 </label>
                 <input
                   id="contact-relationship"
                   type="text"
                   value={relationshipInput}
                   onChange={(e) => setRelationshipInput(e.target.value)}
-                  placeholder="For example: Daughter, Neighbor, Doctor"
+                  placeholder={s.relPlaceholder}
                   className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
                 />
               </div>
@@ -577,14 +559,14 @@ export function QuickHelpSOS({
                   htmlFor="contact-phone"
                   className="block font-semibold text-slate-900 mb-1.5"
                 >
-                  Phone Number (Required)
+                  {s.phoneLabel}
                 </label>
                 <input
                   id="contact-phone"
                   type="tel"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="For example: 555-0142"
+                  placeholder={s.phonePlaceholder}
                   className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 tabular-nums focus:border-[#0f5c5c]"
                   required
                 />
@@ -597,23 +579,22 @@ export function QuickHelpSOS({
                 onClick={() => {
                   setShowForm(false);
                   setEditingId(null);
-                  setFormError('');
+                  setFormErrorKey('none');
                 }}
                 className="w-full sm:w-auto min-h-[52px] px-5 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
               >
-                Cancel
+                {t.common.cancel}
               </button>
               <button
                 type="submit"
                 className="w-full sm:w-auto min-h-[52px] px-6 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747]"
               >
-                {editingId ? 'Save Changes' : 'Save Contact'}
+                {editingId ? t.common.saveChanges : s.saveContact}
               </button>
             </div>
           </form>
         )}
 
-        {/* Contacts List or Empty State */}
         {contacts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4">
             <div
@@ -624,12 +605,9 @@ export function QuickHelpSOS({
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
               <h3 className="text-xl font-bold text-slate-900">
-                No trusted contacts saved yet
+                {s.emptyTitle}
               </h3>
-              <p className="text-slate-700">
-                Tap "Add Trusted Contact" above to save a family member,
-                neighbor, or doctor’s phone number for quick calling.
-              </p>
+              <p className="text-slate-700">{s.emptyDesc}</p>
             </div>
           </div>
         ) : (
@@ -655,7 +633,7 @@ export function QuickHelpSOS({
                     className="w-full inline-flex items-center justify-center gap-2.5 min-h-[52px] px-5 py-3 rounded-xl bg-[#0f5c5c] text-white font-bold hover:bg-[#0b4747] active:scale-[0.98] transition-all"
                   >
                     <Phone className="w-5 h-5 shrink-0" aria-hidden="true" />
-                    <span>Call {contact.name}</span>
+                    <span>{s.callPerson(contact.name)}</span>
                   </a>
 
                   <div className="flex gap-2.5">
@@ -665,7 +643,7 @@ export function QuickHelpSOS({
                       className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-900 font-semibold hover:bg-slate-100"
                     >
                       <Edit3 className="w-4 h-4" aria-hidden="true" />
-                      <span>Edit</span>
+                      <span>{t.common.edit}</span>
                     </button>
                     <button
                       type="button"
@@ -673,7 +651,7 @@ export function QuickHelpSOS({
                       className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-xl border border-red-300 bg-red-50 text-red-900 font-semibold hover:bg-red-100"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>Remove</span>
+                      <span>{t.common.remove}</span>
                     </button>
                   </div>
                 </div>
@@ -683,7 +661,6 @@ export function QuickHelpSOS({
         )}
       </section>
 
-      {/* Bottom Home Return for One-Handed Reach */}
       <div className="pt-2">
         <button
           type="button"
@@ -691,20 +668,18 @@ export function QuickHelpSOS({
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
         >
           <Home className="w-5 h-5" aria-hidden="true" />
-          <span>Return to Home Screen</span>
+          <span>{t.returnHome}</span>
         </button>
       </div>
 
       <ConfirmDialog
         open={contactToDelete !== null}
-        title="Remove Trusted Contact?"
+        title={s.deleteDialogTitle}
         description={
-          contactToDelete
-            ? `Are you sure you want to remove ${contactToDelete.name} from your trusted contacts?`
-            : ''
+          contactToDelete ? s.deleteDialogDesc(contactToDelete.name) : ''
         }
-        confirmLabel="Yes, Remove Contact"
-        cancelLabel="Keep Contact"
+        confirmLabel={s.deleteConfirmBtn}
+        cancelLabel={s.deleteCancelBtn}
         tone="danger"
         onConfirm={confirmDeleteContact}
         onCancel={() => setContactToDelete(null)}

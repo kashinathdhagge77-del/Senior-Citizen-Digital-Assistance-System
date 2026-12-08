@@ -10,25 +10,41 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { VOICE_GUIDE_TOPICS } from '../data/sampleData';
-import { AppScreen, VoiceGuideTopic } from '../types';
+import {
+  TRANSLATIONS,
+  VOICE_GUIDE_TOPICS_BY_LANG,
+} from '../i18n/translations';
+import { AppScreen, Language, VoiceGuideTopic } from '../types';
 
 interface VoicePhoneHelpProps {
+  language: Language;
   onNavigate: (screen: AppScreen) => void;
 }
 
-export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
-  const [selectedTopic, setSelectedTopic] = useState<VoiceGuideTopic | null>(
-    null
-  );
+export function VoicePhoneHelp({ language, onNavigate }: VoicePhoneHelpProps) {
+  const t = TRANSLATIONS[language];
+  const v = t.voiceHelpScreen;
+  const topics = VOICE_GUIDE_TOPICS_BY_LANG[language];
+
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [speechError, setSpeechError] = useState('');
+  const [speechNoticeKey, setSpeechNoticeKey] = useState<
+    'none' | 'noKannada' | 'failed' | 'blocked'
+  >('none');
+  const [availableVoices, setAvailableVoices] = useState<
+    SpeechSynthesisVoice[]
+  >([]);
 
   const speechSupported =
     typeof window !== 'undefined' &&
     'speechSynthesis' in window &&
     typeof SpeechSynthesisUtterance !== 'undefined';
+
+  const selectedTopic: VoiceGuideTopic | null =
+    selectedTopicId !== null
+      ? topics.find((item) => item.id === selectedTopicId) ?? null
+      : null;
 
   const stopSpeech = () => {
     if (speechSupported) {
@@ -38,97 +54,131 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
   };
 
   useEffect(() => {
-    return () => {
-      if (
-        typeof window !== 'undefined' &&
-        'speechSynthesis' in window
-      ) {
-        window.speechSynthesis.cancel();
-      }
+    if (!speechSupported) return;
+
+    const loadVoices = () => {
+      const list = window.speechSynthesis.getVoices();
+      setAvailableVoices(list);
     };
-  }, []);
+
+    loadVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+      window.speechSynthesis.cancel();
+    };
+  }, [speechSupported]);
+
+  // Stop active voice and clear notice when user switches language
+  useEffect(() => {
+    stopSpeech();
+    setSpeechNoticeKey('none');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language]);
 
   const speakCurrentStep = (topic: VoiceGuideTopic, index: number) => {
     const step = topic.steps[index];
     if (!step) return;
 
     if (!speechSupported) {
-      setSpeechError(
-        'Voice reading is not available on this browser. Please read the clear step text shown on your screen.'
-      );
+      setSpeechNoticeKey('blocked');
       return;
     }
 
+    const voices =
+      availableVoices.length > 0
+        ? availableVoices
+        : window.speechSynthesis.getVoices();
+
+    if (language === 'kn') {
+      const kannadaVoice = voices.find((voice) =>
+        voice.lang.toLowerCase().startsWith('kn')
+      );
+      if (voices.length > 0 && !kannadaVoice) {
+        setIsSpeaking(false);
+        setSpeechNoticeKey('noKannada');
+        return;
+      }
+    }
+
     try {
-      setSpeechError('');
+      setSpeechNoticeKey('none');
       window.speechSynthesis.cancel();
 
-      const spokenText = `Step ${index + 1} of ${topic.steps.length}. ${
-        step.title
-      }. ${step.instruction}${step.tip ? ` Helpful tip: ${step.tip}` : ''}`;
+      const spokenText = `${v.spokenStepPrefix(
+        index + 1,
+        topic.steps.length
+      )} ${step.title}. ${step.instruction}${
+        step.tip ? ` ${v.spokenTipPrefix} ${step.tip}` : ''
+      }`;
 
       const utterance = new SpeechSynthesisUtterance(spokenText);
+      utterance.lang = language === 'kn' ? 'kn-IN' : 'en-US';
+
+      const targetPrefix = language === 'kn' ? 'kn' : 'en';
+      const preferredVoice = voices.find((voice) =>
+        voice.lang.toLowerCase().startsWith(targetPrefix)
+      );
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
+        utterance.lang = preferredVoice.lang;
+      }
+
       utterance.rate = 0.9;
       utterance.pitch = 1;
       utterance.onstart = () => setIsSpeaking(true);
       utterance.onend = () => setIsSpeaking(false);
       utterance.onerror = () => {
         setIsSpeaking(false);
-        setSpeechError(
-          'Your browser could not play voice audio right now. You can still follow every step in text below.'
-        );
+        setSpeechNoticeKey(language === 'kn' ? 'noKannada' : 'failed');
       };
 
       window.speechSynthesis.speak(utterance);
       setIsSpeaking(true);
     } catch {
       setIsSpeaking(false);
-      setSpeechError(
-        'Voice reading could not start on this device. All steps remain easy to read on screen.'
-      );
+      setSpeechNoticeKey('blocked');
     }
   };
 
   const handleOpenTopic = (topic: VoiceGuideTopic) => {
     stopSpeech();
-    setSpeechError('');
-    setSelectedTopic(topic);
+    setSpeechNoticeKey('none');
+    setSelectedTopicId(topic.id);
     setStepIndex(0);
   };
 
   const handleBackToTopics = () => {
     stopSpeech();
-    setSpeechError('');
-    setSelectedTopic(null);
+    setSpeechNoticeKey('none');
+    setSelectedTopicId(null);
     setStepIndex(0);
   };
 
   const handlePreviousStep = () => {
     if (!selectedTopic || stepIndex === 0) return;
     stopSpeech();
+    setSpeechNoticeKey('none');
     setStepIndex((prev) => prev - 1);
   };
 
   const handleNextStep = () => {
     if (!selectedTopic) return;
     stopSpeech();
+    setSpeechNoticeKey('none');
     if (stepIndex < selectedTopic.steps.length - 1) {
       setStepIndex((prev) => prev + 1);
     }
   };
 
-  // Topic List View
   if (!selectedTopic) {
     return (
       <div className="space-y-7">
         <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 space-y-3 shadow-xs">
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            Voice-Guided Phone Help
+            {v.title}
           </h1>
-          <p className="text-slate-700">
-            Choose a topic below to see one calm step at a time. You can also
-            listen to each step spoken out loud.
-          </p>
+          <p className="text-slate-700">{v.subtitle}</p>
 
           {!speechSupported && (
             <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex items-start gap-3 text-slate-900">
@@ -136,10 +186,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
                 className="w-6 h-6 text-amber-800 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
-              <p>
-                Voice playback is not supported in this browser, so guides will
-                be shown in clear written steps.
-              </p>
+              <p>{v.noSpeechBanner}</p>
             </div>
           )}
         </section>
@@ -149,11 +196,11 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
             id="guide-topics-heading"
             className="text-xl sm:text-2xl font-bold text-slate-900"
           >
-            Choose a Phone Guide
+            {v.chooseGuide}
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {VOICE_GUIDE_TOPICS.map((topic) => (
+            {topics.map((topic) => (
               <button
                 key={topic.id}
                 type="button"
@@ -166,7 +213,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
                   </h3>
                   <p className="text-slate-700">{topic.summary}</p>
                   <p className="text-sm font-semibold text-[#0f5c5c]">
-                    {topic.steps.length} simple steps
+                    {v.stepsCount(topic.steps.length)}
                   </p>
                 </div>
                 <ChevronRight
@@ -185,14 +232,13 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
           >
             <Home className="w-5 h-5" aria-hidden="true" />
-            <span>Return to Home Screen</span>
+            <span>{t.returnHome}</span>
           </button>
         </div>
       </div>
     );
   }
 
-  // Active Step-by-Step Guide View
   const currentStep = selectedTopic.steps[stepIndex];
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === selectedTopic.steps.length - 1;
@@ -206,11 +252,11 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
           className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
         >
           <List className="w-5 h-5" aria-hidden="true" />
-          <span>Choose Another Topic</span>
+          <span>{v.chooseAnotherTopic}</span>
         </button>
 
         <span className="text-base font-bold text-[#0f5c5c] tabular-nums">
-          Step {stepIndex + 1} of {selectedTopic.steps.length}
+          {v.stepOf(stepIndex + 1, selectedTopic.steps.length)}
         </span>
       </div>
 
@@ -230,7 +276,6 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
           </h1>
         </div>
 
-        {/* Always-Visible Readable Instruction */}
         <div className="space-y-4">
           <p className="text-xl sm:text-2xl text-slate-900 leading-relaxed">
             {currentStep.instruction}
@@ -238,28 +283,27 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
 
           {currentStep.tip && (
             <div className="bg-slate-50 border border-slate-300 rounded-xl p-4 text-slate-800">
-              <strong>Helpful tip:</strong> {currentStep.tip}
+              <strong>{v.helpfulTipPrefix}</strong> {currentStep.tip}
             </div>
           )}
         </div>
 
-        {/* Speech Unavailable or Playback Notice */}
         {!speechSupported && (
           <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-slate-900">
-            Voice reading is not available on this browser. You can read every
-            step clearly on this screen.
+            {v.noSpeechCard}
           </div>
         )}
-        {speechError && (
+        {speechNoticeKey !== 'none' && (
           <div
             role="status"
             className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-slate-900"
           >
-            {speechError}
+            {speechNoticeKey === 'noKannada' && v.noKannadaVoiceCard}
+            {speechNoticeKey === 'failed' && v.speechFailedNotice}
+            {speechNoticeKey === 'blocked' && v.speechBlockedNotice}
           </div>
         )}
 
-        {/* Large Voice Controls: Speak & Repeat (& Stop when active) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <button
             type="button"
@@ -267,7 +311,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
             className="inline-flex items-center justify-center gap-2.5 min-h-[56px] px-5 py-3.5 rounded-xl bg-[#0f5c5c] text-white font-bold hover:bg-[#0b4747] active:scale-[0.98] transition-all"
           >
             <Volume2 className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>{isSpeaking ? 'Speaking...' : 'Speak'}</span>
+            <span>{isSpeaking ? v.speakingBtn : v.speakBtn}</span>
           </button>
 
           {isSpeaking ? (
@@ -277,7 +321,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
               className="inline-flex items-center justify-center gap-2.5 min-h-[56px] px-5 py-3.5 rounded-xl border-2 border-red-700 bg-red-50 text-red-900 font-bold hover:bg-red-100 active:scale-[0.98] transition-all"
             >
               <Square className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>Stop Voice</span>
+              <span>{v.stopBtn}</span>
             </button>
           ) : (
             <button
@@ -286,12 +330,11 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
               className="inline-flex items-center justify-center gap-2.5 min-h-[56px] px-5 py-3.5 rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 font-bold hover:bg-slate-100 active:scale-[0.98] transition-all"
             >
               <RotateCcw className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>Repeat</span>
+              <span>{v.repeatBtn}</span>
             </button>
           )}
         </div>
 
-        {/* Large Step Navigation: Back & Next */}
         <div className="grid grid-cols-2 gap-3 border-t border-slate-200 pt-5">
           <button
             type="button"
@@ -300,7 +343,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
             className="inline-flex items-center justify-center gap-2 min-h-[56px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-bold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <ArrowLeft className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>Back</span>
+            <span>{v.backBtn}</span>
           </button>
 
           {isLast ? (
@@ -309,7 +352,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
               onClick={handleBackToTopics}
               className="inline-flex items-center justify-center gap-2 min-h-[56px] px-4 py-3 rounded-xl bg-[#166534] text-white font-bold hover:bg-[#14532d]"
             >
-              <span>All Guides</span>
+              <span>{v.allGuidesBtn}</span>
               <List className="w-5 h-5 shrink-0" aria-hidden="true" />
             </button>
           ) : (
@@ -318,7 +361,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
               onClick={handleNextStep}
               className="inline-flex items-center justify-center gap-2 min-h-[56px] px-4 py-3 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800"
             >
-              <span>Next</span>
+              <span>{v.nextBtn}</span>
               <ArrowRight className="w-5 h-5 shrink-0" aria-hidden="true" />
             </button>
           )}
@@ -335,7 +378,7 @@ export function VoicePhoneHelp({ onNavigate }: VoicePhoneHelpProps) {
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
         >
           <Home className="w-5 h-5" aria-hidden="true" />
-          <span>Return to Home Screen</span>
+          <span>{t.returnHome}</span>
         </button>
       </div>
     </div>

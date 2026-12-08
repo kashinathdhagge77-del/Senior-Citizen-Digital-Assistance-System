@@ -11,12 +11,17 @@ import {
   getSampleAppointments,
   getSampleContacts,
   getSampleMedicines,
+  localizeSampleAppointment,
+  localizeSampleContact,
+  localizeSampleMedicine,
 } from './data/sampleData';
+import { TRANSLATIONS } from './i18n/translations';
 import {
   AppPreferences,
   AppScreen,
   AppointmentItem,
   InAppAlert,
+  Language,
   MedicineReminder,
   TrustedContact,
 } from './types';
@@ -29,38 +34,45 @@ import {
   getTodayWeekday,
   isMedicineScheduledForDay,
   readFromStorage,
+  readPreferences,
   STORAGE_KEYS,
   writeToStorage,
 } from './utils/storage';
 
-function loadInitialContacts(): TrustedContact[] {
+function loadInitialContacts(language: Language): TrustedContact[] {
   const existing = window.localStorage.getItem(STORAGE_KEYS.CONTACTS);
   if (existing === null) {
-    const sample = getSampleContacts();
+    const sample = getSampleContacts(language);
     writeToStorage(STORAGE_KEYS.CONTACTS, sample);
     return sample;
   }
-  return readFromStorage<TrustedContact[]>(STORAGE_KEYS.CONTACTS, []);
+  return readFromStorage<TrustedContact[]>(STORAGE_KEYS.CONTACTS, []).map((c) =>
+    localizeSampleContact(c, language)
+  );
 }
 
-function loadInitialMedicines(): MedicineReminder[] {
+function loadInitialMedicines(language: Language): MedicineReminder[] {
   const existing = window.localStorage.getItem(STORAGE_KEYS.MEDICINES);
   if (existing === null) {
-    const sample = getSampleMedicines();
+    const sample = getSampleMedicines(language);
     writeToStorage(STORAGE_KEYS.MEDICINES, sample);
     return sample;
   }
-  return readFromStorage<MedicineReminder[]>(STORAGE_KEYS.MEDICINES, []);
+  return readFromStorage<MedicineReminder[]>(STORAGE_KEYS.MEDICINES, []).map(
+    (m) => localizeSampleMedicine(m, language)
+  );
 }
 
-function loadInitialAppointments(): AppointmentItem[] {
+function loadInitialAppointments(language: Language): AppointmentItem[] {
   const existing = window.localStorage.getItem(STORAGE_KEYS.APPOINTMENTS);
   if (existing === null) {
-    const sample = getSampleAppointments();
+    const sample = getSampleAppointments(language);
     writeToStorage(STORAGE_KEYS.APPOINTMENTS, sample);
     return sample;
   }
-  return readFromStorage<AppointmentItem[]>(STORAGE_KEYS.APPOINTMENTS, []);
+  return readFromStorage<AppointmentItem[]>(STORAGE_KEYS.APPOINTMENTS, []).map(
+    (a) => localizeSampleAppointment(a, language)
+  );
 }
 
 function getBrowserNotificationPermission():
@@ -73,18 +85,20 @@ function getBrowserNotificationPermission():
 }
 
 export default function App() {
+  const [preferences, setPreferences] =
+    useState<AppPreferences>(readPreferences);
+  const language = preferences.language;
+  const t = TRANSLATIONS[language];
+
   const [currentScreen, setCurrentScreen] = useState<AppScreen>('home');
-  const [contacts, setContacts] = useState<TrustedContact[]>(loadInitialContacts);
-  const [medicines, setMedicines] =
-    useState<MedicineReminder[]>(loadInitialMedicines);
-  const [appointments, setAppointments] = useState<AppointmentItem[]>(
-    loadInitialAppointments
+  const [contacts, setContacts] = useState<TrustedContact[]>(() =>
+    loadInitialContacts(preferences.language)
   );
-  const [preferences, setPreferences] = useState<AppPreferences>(() =>
-    readFromStorage<AppPreferences>(
-      STORAGE_KEYS.PREFERENCES,
-      getDefaultPreferences()
-    )
+  const [medicines, setMedicines] = useState<MedicineReminder[]>(() =>
+    loadInitialMedicines(preferences.language)
+  );
+  const [appointments, setAppointments] = useState<AppointmentItem[]>(() =>
+    loadInitialAppointments(preferences.language)
   );
 
   const [permissionState, setPermissionState] = useState<
@@ -96,7 +110,7 @@ export default function App() {
   );
   const [activeAlert, setActiveAlert] = useState<InAppAlert | null>(null);
 
-  // Apply text size preference to root <html> element for consistent rem scaling
+  // Sync text size, document lang, page title, and preferences in localStorage
   useEffect(() => {
     const root = document.documentElement;
     if (preferences.textSize === 'large') {
@@ -104,12 +118,34 @@ export default function App() {
     } else {
       root.classList.remove('text-extra-large');
     }
+    root.lang = preferences.language;
+    document.title = TRANSLATIONS[preferences.language].appTitleFull;
     writeToStorage(STORAGE_KEYS.PREFERENCES, preferences);
   }, [preferences]);
 
   const handleNavigate = useCallback((screen: AppScreen) => {
     setCurrentScreen(screen);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleChangeLanguage = useCallback((nextLang: Language) => {
+    setPreferences((prev) => ({ ...prev, language: nextLang }));
+    setContacts((prev) => {
+      const next = prev.map((c) => localizeSampleContact(c, nextLang));
+      writeToStorage(STORAGE_KEYS.CONTACTS, next);
+      return next;
+    });
+    setMedicines((prev) => {
+      const next = prev.map((m) => localizeSampleMedicine(m, nextLang));
+      writeToStorage(STORAGE_KEYS.MEDICINES, next);
+      return next;
+    });
+    setAppointments((prev) => {
+      const next = prev.map((a) => localizeSampleAppointment(a, nextLang));
+      writeToStorage(STORAGE_KEYS.APPOINTMENTS, next);
+      return next;
+    });
+    setActiveAlert(null);
   }, []);
 
   const handleSaveContacts = useCallback((next: TrustedContact[]) => {
@@ -179,9 +215,9 @@ export default function App() {
   }, []);
 
   const handleResetSampleData = useCallback(() => {
-    const sampleContacts = getSampleContacts();
-    const sampleMedicines = getSampleMedicines();
-    const sampleAppointments = getSampleAppointments();
+    const sampleContacts = getSampleContacts(language);
+    const sampleMedicines = getSampleMedicines(language);
+    const sampleAppointments = getSampleAppointments(language);
 
     setContacts(sampleContacts);
     setMedicines(sampleMedicines);
@@ -193,24 +229,28 @@ export default function App() {
     writeToStorage(STORAGE_KEYS.MEDICINES, sampleMedicines);
     writeToStorage(STORAGE_KEYS.APPOINTMENTS, sampleAppointments);
     writeToStorage(STORAGE_KEYS.DISMISSED_ALERTS, []);
-  }, []);
+  }, [language]);
 
   const handleClearAllData = useCallback(() => {
+    const currentLang = preferences.language;
     clearAllAppStorage();
     setContacts([]);
     setMedicines([]);
     setAppointments([]);
     setDismissedAlertIds([]);
     setActiveAlert(null);
-    setPreferences(getDefaultPreferences());
+    const resetPrefs: AppPreferences = {
+      ...getDefaultPreferences(),
+      language: currentLang,
+    };
+    setPreferences(resetPrefs);
 
-    // Persist explicit empty arrays so refreshing preserves cleared state
     writeToStorage(STORAGE_KEYS.CONTACTS, []);
     writeToStorage(STORAGE_KEYS.MEDICINES, []);
     writeToStorage(STORAGE_KEYS.APPOINTMENTS, []);
-    writeToStorage(STORAGE_KEYS.PREFERENCES, getDefaultPreferences());
+    writeToStorage(STORAGE_KEYS.PREFERENCES, resetPrefs);
     writeToStorage(STORAGE_KEYS.DISMISSED_ALERTS, []);
-  }, []);
+  }, [preferences.language]);
 
   const dismissAlert = useCallback((alertId: string) => {
     setDismissedAlertIds((prev) => {
@@ -246,8 +286,8 @@ export default function App() {
       const todayKey = getTodayDateKey(now);
       const todayWeekday = getTodayWeekday(now);
       const currentHHMM = getCurrentTimeHHMM(now);
+      const activeTranslations = TRANSLATIONS[language];
 
-      // 1. Check due medicine reminders for current minute
       for (const med of medicines) {
         if (!isMedicineScheduledForDay(med, todayWeekday)) continue;
         if (med.statusByDate[todayKey]) continue;
@@ -256,13 +296,15 @@ export default function App() {
         const alertId = `med-${med.id}-${todayKey}-${med.time}`;
         if (dismissedAlertIds.includes(alertId)) continue;
 
+        const timeLabel = formatTime12h(med.time, language);
         const nextAlert: InAppAlert = {
           id: alertId,
           kind: 'medicine',
           itemId: med.id,
           title: med.name,
-          subtitle: med.instructions || 'Scheduled for right now.',
-          timeLabel: formatTime12h(med.time),
+          subtitle:
+            med.instructions || activeTranslations.inAppAlert.medDueFallback,
+          timeLabel,
         };
         setActiveAlert(nextAlert);
 
@@ -273,9 +315,12 @@ export default function App() {
           Notification.permission === 'granted'
         ) {
           try {
-            new Notification(`Medicine Reminder: ${med.name}`, {
-              body: med.instructions || `Scheduled for ${nextAlert.timeLabel}`,
-            });
+            new Notification(
+              `${activeTranslations.inAppAlert.medicineNow}: ${med.name}`,
+              {
+                body: med.instructions || timeLabel,
+              }
+            );
           } catch {
             // Ignore notification errors in restricted browser contexts
           }
@@ -283,7 +328,6 @@ export default function App() {
         return;
       }
 
-      // 2. Check due appointments for current minute
       for (const appt of appointments) {
         if (appt.completed) continue;
         if (appt.date !== todayKey || appt.time !== currentHHMM) continue;
@@ -291,13 +335,16 @@ export default function App() {
         const alertId = `appt-${appt.id}-${todayKey}-${appt.time}`;
         if (dismissedAlertIds.includes(alertId)) continue;
 
+        const timeLabel = formatTime12h(appt.time, language);
         const nextAlert: InAppAlert = {
           id: alertId,
           kind: 'appointment',
           itemId: appt.id,
           title: appt.title,
-          subtitle: `${appt.category} · Place: ${appt.place}`,
-          timeLabel: formatTime12h(appt.time),
+          subtitle: `${activeTranslations.categories[appt.category]} · ${
+            activeTranslations.common.placeLabel
+          }: ${appt.place}`,
+          timeLabel,
         };
         setActiveAlert(nextAlert);
 
@@ -308,9 +355,12 @@ export default function App() {
           Notification.permission === 'granted'
         ) {
           try {
-            new Notification(`Appointment Reminder: ${appt.title}`, {
-              body: `${nextAlert.timeLabel} at ${appt.place}`,
-            });
+            new Notification(
+              `${activeTranslations.inAppAlert.appointmentUpcoming}: ${appt.title}`,
+              {
+                body: `${timeLabel} · ${appt.place}`,
+              }
+            );
           } catch {
             // Ignore notification errors
           }
@@ -325,18 +375,25 @@ export default function App() {
   }, [
     appointments,
     dismissedAlertIds,
+    language,
     medicines,
     preferences.notificationsEnabled,
   ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f6f7f5] text-slate-900">
-      <TopBar currentScreen={currentScreen} onNavigate={handleNavigate} />
+      <TopBar
+        currentScreen={currentScreen}
+        language={language}
+        onChangeLanguage={handleChangeLanguage}
+        onNavigate={handleNavigate}
+      />
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {activeAlert && (
           <InAppReminderBanner
             alert={activeAlert}
+            language={language}
             onPrimaryAction={handleAlertPrimaryAction}
             onDismiss={dismissAlert}
           />
@@ -350,11 +407,13 @@ export default function App() {
             onNavigate={handleNavigate}
             onUpdateMedicineStatus={handleUpdateMedicineStatus}
             onToggleTextSize={handleToggleTextSize}
+            onChangeLanguage={handleChangeLanguage}
           />
         )}
 
         {currentScreen === 'sos' && (
           <QuickHelpSOS
+            language={language}
             contacts={contacts}
             onSaveContacts={handleSaveContacts}
             onNavigate={handleNavigate}
@@ -363,6 +422,7 @@ export default function App() {
 
         {currentScreen === 'medicines' && (
           <MedicineReminders
+            language={language}
             medicines={medicines}
             notificationsEnabled={preferences.notificationsEnabled}
             permissionState={permissionState}
@@ -375,11 +435,12 @@ export default function App() {
         )}
 
         {currentScreen === 'voice-help' && (
-          <VoicePhoneHelp onNavigate={handleNavigate} />
+          <VoicePhoneHelp language={language} onNavigate={handleNavigate} />
         )}
 
         {currentScreen === 'appointments' && (
           <AppointmentReminders
+            language={language}
             appointments={appointments}
             notificationsEnabled={preferences.notificationsEnabled}
             permissionState={permissionState}
@@ -397,6 +458,7 @@ export default function App() {
             appointmentCount={appointments.length}
             preferences={preferences}
             onToggleTextSize={handleToggleTextSize}
+            onChangeLanguage={handleChangeLanguage}
             onResetSampleData={handleResetSampleData}
             onClearAllData={handleClearAllData}
             onNavigate={handleNavigate}
@@ -406,14 +468,8 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white mt-8">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-slate-700">
-          <p>
-            Senior Citizen Digital Assistance System · Student Community
-            Prototype
-          </p>
-          <p>
-            Saved privately in your browser on this device · Does not replace
-            emergency or medical services.
-          </p>
+          <p>{t.footer.left}</p>
+          <p>{t.footer.right}</p>
         </div>
       </footer>
     </div>

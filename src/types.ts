@@ -57,9 +57,12 @@ export interface VoiceGuideTopic {
   steps: VoiceGuideStep[];
 }
 
+export type Language = 'en' | 'kn';
+
 export interface AppPreferences {
   textSize: 'standard' | 'large';
   notificationsEnabled: boolean;
+  language: Language;
 }
 
 export interface InAppAlert {

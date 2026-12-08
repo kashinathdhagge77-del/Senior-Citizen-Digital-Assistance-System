@@ -1,6 +1,9 @@
 import { Bell, BellOff } from 'lucide-react';
+import { TRANSLATIONS } from '../i18n/translations';
+import { Language } from '../types';
 
 interface NotificationControlBoxProps {
+  language: Language;
   notificationsEnabled: boolean;
   permissionState: NotificationPermission | 'unsupported';
   onRequestEnable: () => void;
@@ -8,11 +11,13 @@ interface NotificationControlBoxProps {
 }
 
 export function NotificationControlBox({
+  language,
   notificationsEnabled,
   permissionState,
   onRequestEnable,
   onDisable,
 }: NotificationControlBoxProps) {
+  const t = TRANSLATIONS[language].notifications;
   const isUnsupported = permissionState === 'unsupported';
   const isDenied = permissionState === 'denied';
   const isGrantedAndOn =
@@ -34,22 +39,12 @@ export function NotificationControlBox({
             />
           )}
           <div className="space-y-1">
-            <h2 className="text-lg font-bold text-slate-900">
-              Reminder Alerts
-            </h2>
+            <h2 className="text-lg font-bold text-slate-900">{t.heading}</h2>
             <p className="text-base text-slate-800">
-              {isUnsupported &&
-                'This browser does not support pop-up notifications, so alerts will appear inside this page while it is open.'}
-              {!isUnsupported &&
-                isGrantedAndOn &&
-                'Browser notifications are turned on, and reminders also appear at the top of this page while open.'}
-              {!isUnsupported &&
-                isDenied &&
-                'Browser notifications are blocked in your browser settings. Reminders will still appear on this page while it is open.'}
-              {!isUnsupported &&
-                !isGrantedAndOn &&
-                !isDenied &&
-                'Reminders appear on this page while it is open. You can also turn on browser notifications if you wish.'}
+              {isUnsupported && t.unsupported}
+              {!isUnsupported && isGrantedAndOn && t.grantedAndOn}
+              {!isUnsupported && isDenied && t.denied}
+              {!isUnsupported && !isGrantedAndOn && !isDenied && t.defaultPrompt}
             </p>
           </div>
         </div>
@@ -62,7 +57,7 @@ export function NotificationControlBox({
                 onClick={onDisable}
                 className="w-full sm:w-auto min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100 whitespace-nowrap"
               >
-                Turn Off Browser Alerts
+                {t.turnOff}
               </button>
             ) : (
               <button
@@ -70,17 +65,14 @@ export function NotificationControlBox({
                 onClick={onRequestEnable}
                 className="w-full sm:w-auto min-h-[48px] px-4 py-2.5 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747] whitespace-nowrap"
               >
-                Turn On Browser Alerts
+                {t.turnOn}
               </button>
             )}
           </div>
         )}
       </div>
 
-      <p className="text-sm text-slate-700">
-        Note: Browser reminders may not work when this website is closed, your
-        screen is locked, or your device is offline.
-      </p>
+      <p className="text-sm text-slate-700">{t.offlineNote}</p>
     </div>
   );
 }

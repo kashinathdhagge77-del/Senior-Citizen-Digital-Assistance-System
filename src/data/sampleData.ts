@@ -1,13 +1,13 @@
 import {
   AppointmentItem,
+  Language,
   MedicineReminder,
   TrustedContact,
-  VoiceGuideTopic,
 } from '../types';
 import { getOffsetDateKey } from '../utils/storage';
 
-export function getSampleContacts(): TrustedContact[] {
-  return [
+const SAMPLE_CONTACTS_BY_LANG: Record<Language, TrustedContact[]> = {
+  en: [
     {
       id: 'sample-contact-1',
       name: 'Maya Patel (Sample)',
@@ -26,11 +26,31 @@ export function getSampleContacts(): TrustedContact[] {
       relationship: 'Doctor Office',
       phone: '555-0195',
     },
-  ];
-}
+  ],
+  kn: [
+    {
+      id: 'sample-contact-1',
+      name: 'ಮಾಯಾ ಪಟೇಲ್ (ಮಾದರಿ)',
+      relationship: 'ಮಗಳು',
+      phone: '555-0142',
+    },
+    {
+      id: 'sample-contact-2',
+      name: 'ಡೇವಿಡ್ ಚೆನ್ (ಮಾದರಿ)',
+      relationship: 'ನೆರೆಯವರು',
+      phone: '555-0188',
+    },
+    {
+      id: 'sample-contact-3',
+      name: 'ಓಕ್‌ವುಡ್ ಕ್ಲಿನಿಕ್ ಡೆಸ್ಕ್ (ಮಾದರಿ)',
+      relationship: 'ವೈದ್ಯರ ಕಚೇರಿ',
+      phone: '555-0195',
+    },
+  ],
+};
 
-export function getSampleMedicines(): MedicineReminder[] {
-  return [
+const SAMPLE_MEDICINES_BY_LANG: Record<Language, MedicineReminder[]> = {
+  en: [
     {
       id: 'sample-med-1',
       name: 'Morning Vitamin D (Sample)',
@@ -55,10 +75,74 @@ export function getSampleMedicines(): MedicineReminder[] {
       repeatDays: [],
       statusByDate: {},
     },
-  ];
-}
+  ],
+  kn: [
+    {
+      id: 'sample-med-1',
+      name: 'ಬೆಳಗಿನ ವಿಟಮಿನ್ ಡಿ (ಮಾದರಿ)',
+      time: '08:30',
+      instructions: 'ಬೆಳಗಿನ ತಿಂಡಿಯ ನಂತರ ಒಂದು ಲೋಟ ನೀರಿನೊಂದಿಗೆ ತೆಗೆದುಕೊಳ್ಳಿ.',
+      repeatDays: [],
+      statusByDate: {},
+    },
+    {
+      id: 'sample-med-2',
+      name: 'ಮಧ್ಯಾಹ್ನದ ಕಣ್ಣಿನ ಹನಿಗಳು (ಮಾದರಿ)',
+      time: '14:00',
+      instructions: 'ಪ್ರತಿ ಕಣ್ಣಿಗೆ ಒಂದು ಹನಿ ಹಾಕಿ, ನಂತರ 2 ನಿಮಿಷ ಕಣ್ಣು ಮುಚ್ಚಿ ವಿಶ್ರಾಂತಿ ಪಡೆಯಿರಿ.',
+      repeatDays: ['Mon', 'Wed', 'Fri'],
+      statusByDate: {},
+    },
+    {
+      id: 'sample-med-3',
+      name: 'ರಾತ್ರಿಯ ಕ್ಯಾಲ್ಸಿಯಂ ಮಾತ್ರೆ (ಮಾದರಿ)',
+      time: '20:00',
+      instructions: 'ರಾತ್ರಿ ಊಟದ ನಂತರ ತೆಗೆದುಕೊಳ್ಳಿ.',
+      repeatDays: [],
+      statusByDate: {},
+    },
+  ],
+};
 
-export function getSampleAppointments(): AppointmentItem[] {
+function buildSampleAppointments(language: Language): AppointmentItem[] {
+  if (language === 'kn') {
+    return [
+      {
+        id: 'sample-appt-1',
+        title: 'ವಾರ್ಷಿಕ ಕಣ್ಣಿನ ತಪಾಸಣೆ (ಮಾದರಿ)',
+        category: 'Doctor Appointment',
+        date: getOffsetDateKey(0),
+        time: '15:30',
+        place: 'ಸಮುದಾಯ ಆರೋಗ್ಯ ಕೇಂದ್ರ, ಕೊಠಡಿ 204',
+        contactName: 'ಕ್ಲಿನಿಕ್ ಸ್ವಾಗತ ಕೊಠಡಿ',
+        contactPhone: '555-0195',
+        completed: false,
+      },
+      {
+        id: 'sample-appt-2',
+        title: 'ಬುಧವಾರದ ಚಹಾ ಮತ್ತು ಓದುವ ಕೂಟ (ಮಾದರಿ)',
+        category: 'Community Event',
+        date: getOffsetDateKey(2),
+        time: '10:30',
+        place: 'ಬಡಾವಣೆ ಹಿರಿಯರ ಕೇಂದ್ರದ ಸಭಾಂಗಣ',
+        contactName: 'ಕಾರ್ಯಕ್ರಮ ವಿಭಾಗ',
+        contactPhone: '555-0120',
+        completed: false,
+      },
+      {
+        id: 'sample-appt-3',
+        title: 'ಭಾನುವಾರ ಕುಟುಂಬದೊಂದಿಗೆ ಭೋಜನ (ಮಾದರಿ)',
+        category: 'Family Visit',
+        date: getOffsetDateKey(4),
+        time: '12:30',
+        place: 'ಮನೆ',
+        contactName: 'ಮಾಯಾ ಪಟೇಲ್',
+        contactPhone: '555-0142',
+        completed: false,
+      },
+    ];
+  }
+
   return [
     {
       id: 'sample-appt-1',
@@ -96,163 +180,92 @@ export function getSampleAppointments(): AppointmentItem[] {
   ];
 }
 
-export const VOICE_GUIDE_TOPICS: VoiceGuideTopic[] = [
-  {
-    id: 'video-call',
-    title: 'How to Make a Video Call',
-    summary: 'Call a family member so you can see and hear each other.',
-    steps: [
-      {
-        title: 'Open your messaging or video app',
-        instruction:
-          'Look on your home screen for the green phone, WhatsApp, or FaceTime icon, and tap it once.',
-        tip: 'Hold your phone comfortably with both hands or rest it on a table.',
-      },
-      {
-        title: 'Choose the person you want to call',
-        instruction:
-          'Tap the name of your family member or friend from your recent list or contacts.',
-        tip: 'If you do not see their name, tap Search at the top and type their first name.',
-      },
-      {
-        title: 'Tap the video camera button',
-        instruction:
-          'Look near the top right corner for a small camera icon, and tap it once to start the video call.',
-      },
-      {
-        title: 'Wait for them to answer',
-        instruction:
-          'Hold the phone at eye level and wait a few seconds while it rings. When they answer, their face will appear on your screen.',
-      },
-      {
-        title: 'End the call when finished',
-        instruction:
-          'When you are ready to say goodbye, tap the round red phone button at the bottom of the screen.',
-      },
-    ],
-  },
-  {
-    id: 'send-message',
-    title: 'How to Send a Text Message',
-    summary: 'Write and send a short written note to someone.',
-    steps: [
-      {
-        title: 'Open the Messages app',
-        instruction:
-          'Look on your phone screen for the speech bubble icon labeled Messages, and tap it once.',
-      },
-      {
-        title: 'Start a new message or pick a person',
-        instruction:
-          'Tap a person’s name in your list, or tap the New Message button to pick someone from your contacts.',
-      },
-      {
-        title: 'Tap inside the typing box',
-        instruction:
-          'Tap the white box near the bottom that says "Text message" or "Type a message". The keyboard will pop up.',
-      },
-      {
-        title: 'Type your message slowly',
-        instruction:
-          'Tap the letters to write a short message, such as "I am home safely" or "Please call me when free".',
-        tip: 'If you make a mistake, tap the backspace key with an X on it to erase.',
-      },
-      {
-        title: 'Tap the Send arrow',
-        instruction:
-          'When your message looks right, tap the blue or green arrow button next to the box to send it.',
-      },
-    ],
-  },
-  {
-    id: 'increase-text-size',
-    title: 'How to Increase Text Size on Your Phone',
-    summary: 'Make words larger and easier to read across your phone.',
-    steps: [
-      {
-        title: 'Open your phone Settings',
-        instruction:
-          'Find the gray gear icon named Settings on your phone screen, and tap it once.',
-      },
-      {
-        title: 'Find Display or Accessibility',
-        instruction:
-          'Scroll down slowly with one finger and tap Display & Brightness, or Display.',
-      },
-      {
-        title: 'Tap Text Size or Font Size',
-        instruction:
-          'Look for the option labeled Text Size or Font Size and tap it.',
-      },
-      {
-        title: 'Move the slider to the right',
-        instruction:
-          'Press your finger on the circle on the line and slide it gently to the right until the sample words look comfortable to read.',
-      },
-      {
-        title: 'Return to your home screen',
-        instruction:
-          'Press your phone’s Home button or swipe up from the very bottom edge to go back. Your new larger text is saved automatically.',
-      },
-    ],
-  },
-  {
-    id: 'answer-silence-call',
-    title: 'How to Answer or Silence a Phone Call',
-    summary: 'Pick up a ringing call or quietly stop the ringing if busy.',
-    steps: [
-      {
-        title: 'Look at the screen to see who is calling',
-        instruction:
-          'When your phone rings, do not rush. Read the name or number shown at the top of the screen.',
-      },
-      {
-        title: 'Answer the call',
-        instruction:
-          'Tap or slide the green phone button labeled Answer or Accept, then hold the phone up to your ear.',
-      },
-      {
-        title: 'Use Speakerphone if preferred',
-        instruction:
-          'If you want to hear without holding the phone to your ear, tap the Speaker icon on the screen.',
-      },
-      {
-        title: 'Silence a call without hanging up',
-        instruction:
-          'If you do not want to answer right now, press the volume down button on the side of your phone once to mute the ringtone.',
-      },
-    ],
-  },
-  {
-    id: 'connect-wifi',
-    title: 'How to Connect to Home Wi-Fi',
-    summary: 'Join your home wireless internet so apps work smoothly.',
-    steps: [
-      {
-        title: 'Open Settings',
-        instruction:
-          'Tap the gear icon labeled Settings on your phone screen.',
-      },
-      {
-        title: 'Tap Wi-Fi or Network & Internet',
-        instruction:
-          'Near the top of the Settings list, tap Wi-Fi.',
-      },
-      {
-        title: 'Make sure Wi-Fi is switched On',
-        instruction:
-          'If the switch next to Wi-Fi is off, tap it once so it turns green or blue.',
-      },
-      {
-        title: 'Tap your home Wi-Fi name',
-        instruction:
-          'Wait a few seconds for names to appear, then tap the name of your home Wi-Fi network.',
-      },
-      {
-        title: 'Enter your password and tap Join',
-        instruction:
-          'Type your Wi-Fi password carefully (capital letters matter), then tap Join or Connect.',
-      },
-    ],
-  },
-];
+export function getSampleContacts(language: Language = 'en'): TrustedContact[] {
+  return SAMPLE_CONTACTS_BY_LANG[language].map((item) => ({ ...item }));
+}
+
+export function getSampleMedicines(language: Language = 'en'): MedicineReminder[] {
+  return SAMPLE_MEDICINES_BY_LANG[language].map((item) => ({
+    ...item,
+    repeatDays: [...item.repeatDays],
+    statusByDate: { ...item.statusByDate },
+  }));
+}
+
+export function getSampleAppointments(language: Language = 'en'): AppointmentItem[] {
+  return buildSampleAppointments(language);
+}
+
+/**
+ * Translates unedited sample records when the user switches languages,
+ * while leaving any user-edited or user-created items untouched.
+ */
+export function localizeSampleContact(
+  contact: TrustedContact,
+  language: Language
+): TrustedContact {
+  const otherLang: Language = language === 'en' ? 'kn' : 'en';
+  const matchOther = SAMPLE_CONTACTS_BY_LANG[otherLang].find(
+    (s) => s.id === contact.id
+  );
+  const matchTarget = SAMPLE_CONTACTS_BY_LANG[language].find(
+    (s) => s.id === contact.id
+  );
+  if (!matchOther || !matchTarget) return contact;
+
+  return {
+    ...contact,
+    name: contact.name === matchOther.name ? matchTarget.name : contact.name,
+    relationship:
+      contact.relationship === matchOther.relationship
+        ? matchTarget.relationship
+        : contact.relationship,
+  };
+}
+
+export function localizeSampleMedicine(
+  med: MedicineReminder,
+  language: Language
+): MedicineReminder {
+  const otherLang: Language = language === 'en' ? 'kn' : 'en';
+  const matchOther = SAMPLE_MEDICINES_BY_LANG[otherLang].find(
+    (s) => s.id === med.id
+  );
+  const matchTarget = SAMPLE_MEDICINES_BY_LANG[language].find(
+    (s) => s.id === med.id
+  );
+  if (!matchOther || !matchTarget) return med;
+
+  return {
+    ...med,
+    name: med.name === matchOther.name ? matchTarget.name : med.name,
+    instructions:
+      med.instructions === matchOther.instructions
+        ? matchTarget.instructions
+        : med.instructions,
+  };
+}
+
+export function localizeSampleAppointment(
+  appt: AppointmentItem,
+  language: Language
+): AppointmentItem {
+  const otherLang: Language = language === 'en' ? 'kn' : 'en';
+  const matchOther = buildSampleAppointments(otherLang).find(
+    (s) => s.id === appt.id
+  );
+  const matchTarget = buildSampleAppointments(language).find(
+    (s) => s.id === appt.id
+  );
+  if (!matchOther || !matchTarget) return appt;
+
+  return {
+    ...appt,
+    title: appt.title === matchOther.title ? matchTarget.title : appt.title,
+    place: appt.place === matchOther.place ? matchTarget.place : appt.place,
+    contactName:
+      appt.contactName === matchOther.contactName
+        ? matchTarget.contactName
+        : appt.contactName,
+  };
+}

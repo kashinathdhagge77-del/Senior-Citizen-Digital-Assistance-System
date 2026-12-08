@@ -11,10 +11,12 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
   AppointmentCategory,
   AppointmentItem,
   AppScreen,
+  Language,
 } from '../types';
 import {
   createId,
@@ -29,6 +31,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { NotificationControlBox } from './NotificationControlBox';
 
 interface AppointmentRemindersProps {
+  language: Language;
   appointments: AppointmentItem[];
   notificationsEnabled: boolean;
   permissionState: NotificationPermission | 'unsupported';
@@ -46,6 +49,7 @@ const CATEGORIES: AppointmentCategory[] = [
 ];
 
 export function AppointmentReminders({
+  language,
   appointments,
   notificationsEnabled,
   permissionState,
@@ -54,6 +58,9 @@ export function AppointmentReminders({
   onDisableNotifications,
   onNavigate,
 }: AppointmentRemindersProps) {
+  const t = TRANSLATIONS[language];
+  const a = t.appointmentsScreen;
+
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [titleInput, setTitleInput] = useState('');
@@ -64,7 +71,9 @@ export function AppointmentReminders({
   const [placeInput, setPlaceInput] = useState('');
   const [contactNameInput, setContactNameInput] = useState('');
   const [contactPhoneInput, setContactPhoneInput] = useState('');
-  const [formError, setFormError] = useState('');
+  const [formErrorKey, setFormErrorKey] = useState<
+    'none' | 'title' | 'date' | 'time' | 'place' | 'phone'
+  >('none');
 
   const [showCompleted, setShowCompleted] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<AppointmentItem | null>(
@@ -72,8 +81,8 @@ export function AppointmentReminders({
   );
 
   const sorted = sortAppointmentsChronological(appointments);
-  const upcomingItems = sorted.filter((a) => !a.completed);
-  const completedItems = sorted.filter((a) => a.completed);
+  const upcomingItems = sorted.filter((item) => !item.completed);
+  const completedItems = sorted.filter((item) => item.completed);
 
   const startAdd = () => {
     setEditingId(null);
@@ -84,7 +93,7 @@ export function AppointmentReminders({
     setPlaceInput('');
     setContactNameInput('');
     setContactPhoneInput('');
-    setFormError('');
+    setFormErrorKey('none');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -98,7 +107,7 @@ export function AppointmentReminders({
     setPlaceInput(item.place);
     setContactNameInput(item.contactName);
     setContactPhoneInput(item.contactPhone);
-    setFormError('');
+    setFormErrorKey('none');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -111,33 +120,31 @@ export function AppointmentReminders({
     const trimmedContactPhone = contactPhoneInput.trim();
 
     if (!trimmedTitle) {
-      setFormError('Please enter a title for this appointment or visit.');
+      setFormErrorKey('title');
       return;
     }
     if (!dateInput) {
-      setFormError('Please choose a date.');
+      setFormErrorKey('date');
       return;
     }
     if (!timeInput) {
-      setFormError('Please choose a time.');
+      setFormErrorKey('time');
       return;
     }
     if (!trimmedPlace) {
-      setFormError('Please enter the place or address.');
+      setFormErrorKey('place');
       return;
     }
     if (trimmedContactPhone && !isValidPhoneInput(trimmedContactPhone)) {
-      setFormError(
-        'If entering a phone number, please include at least 3 digits.'
-      );
+      setFormErrorKey('phone');
       return;
     }
 
     if (editingId) {
-      const updated = appointments.map((a) =>
-        a.id === editingId
+      const updated = appointments.map((item) =>
+        item.id === editingId
           ? {
-              ...a,
+              ...item,
               title: trimmedTitle,
               category: categoryInput,
               date: dateInput,
@@ -146,7 +153,7 @@ export function AppointmentReminders({
               contactName: trimmedContactName,
               contactPhone: trimmedContactPhone,
             }
-          : a
+          : item
       );
       onSaveAppointments(updated);
     } else {
@@ -166,36 +173,43 @@ export function AppointmentReminders({
 
     setShowForm(false);
     setEditingId(null);
-    setFormError('');
+    setFormErrorKey('none');
   };
 
   const toggleComplete = (id: string) => {
     onSaveAppointments(
-      appointments.map((a) =>
-        a.id === id ? { ...a, completed: !a.completed } : a
+      appointments.map((item) =>
+        item.id === id ? { ...item, completed: !item.completed } : item
       )
     );
   };
 
   const confirmDelete = () => {
     if (!itemToDelete) return;
-    onSaveAppointments(appointments.filter((a) => a.id !== itemToDelete.id));
+    onSaveAppointments(
+      appointments.filter((item) => item.id !== itemToDelete.id)
+    );
     setItemToDelete(null);
+  };
+
+  const getFormErrorText = (): string => {
+    if (formErrorKey === 'title') return a.errTitleRequired;
+    if (formErrorKey === 'date') return a.errDateRequired;
+    if (formErrorKey === 'time') return a.errTimeRequired;
+    if (formErrorKey === 'place') return a.errPlaceRequired;
+    if (formErrorKey === 'phone') return a.errPhoneInvalid;
+    return '';
   };
 
   return (
     <div className="space-y-7">
-      {/* Header & Notifications */}
       <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 space-y-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-              Appointments and Visits
+              {a.title}
             </h1>
-            <p className="text-slate-700">
-              Keep track of doctor appointments, community events, and family
-              visits in date order.
-            </p>
+            <p className="text-slate-700">{a.subtitle}</p>
           </div>
           {!showForm && (
             <button
@@ -204,12 +218,13 @@ export function AppointmentReminders({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[52px] px-5 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747] active:scale-[0.98] transition-all shrink-0"
             >
               <Plus className="w-5 h-5" aria-hidden="true" />
-              <span>Add Appointment</span>
+              <span>{a.addBtn}</span>
             </button>
           )}
         </div>
 
         <NotificationControlBox
+          language={language}
           notificationsEnabled={notificationsEnabled}
           permissionState={permissionState}
           onRequestEnable={onRequestNotifications}
@@ -217,7 +232,6 @@ export function AppointmentReminders({
         />
       </section>
 
-      {/* Add / Edit Form */}
       {showForm && (
         <form
           onSubmit={handleSave}
@@ -225,12 +239,10 @@ export function AppointmentReminders({
           className="bg-white rounded-2xl border-2 border-[#0f5c5c] p-5 sm:p-6 space-y-5 shadow-xs"
         >
           <h2 className="text-xl font-bold text-slate-900">
-            {editingId
-              ? 'Edit Appointment or Visit'
-              : 'Add Appointment or Visit'}
+            {editingId ? a.editFormTitle : a.addFormTitle}
           </h2>
 
-          {formError && (
+          {formErrorKey !== 'none' && (
             <div
               role="alert"
               className="flex items-start gap-2.5 bg-red-50 border border-red-300 rounded-xl p-4 text-red-900 font-medium"
@@ -239,7 +251,7 @@ export function AppointmentReminders({
                 className="w-5 h-5 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
-              <span>{formError}</span>
+              <span>{getFormErrorText()}</span>
             </div>
           )}
 
@@ -248,21 +260,23 @@ export function AppointmentReminders({
               htmlFor="appt-title"
               className="block font-semibold text-slate-900 mb-1.5"
             >
-              Title (Required)
+              {a.titleLabel}
             </label>
             <input
               id="appt-title"
               type="text"
               value={titleInput}
               onChange={(e) => setTitleInput(e.target.value)}
-              placeholder="For example: Annual Eye Checkup"
+              placeholder={a.titlePlaceholder}
               className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
               required
             />
           </div>
 
           <fieldset className="space-y-2">
-            <legend className="font-semibold text-slate-900">Category</legend>
+            <legend className="font-semibold text-slate-900">
+              {a.categoryLabel}
+            </legend>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {CATEGORIES.map((cat) => {
                 const active = categoryInput === cat;
@@ -278,7 +292,7 @@ export function AppointmentReminders({
                         : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    {cat}
+                    {t.categories[cat]}
                   </button>
                 );
               })}
@@ -291,7 +305,7 @@ export function AppointmentReminders({
                 htmlFor="appt-date"
                 className="block font-semibold text-slate-900 mb-1.5"
               >
-                Date (Required)
+                {a.dateLabel}
               </label>
               <input
                 id="appt-date"
@@ -308,7 +322,7 @@ export function AppointmentReminders({
                 htmlFor="appt-time"
                 className="block font-semibold text-slate-900 mb-1.5"
               >
-                Time (Required)
+                {a.timeLabel}
               </label>
               <input
                 id="appt-time"
@@ -326,14 +340,14 @@ export function AppointmentReminders({
               htmlFor="appt-place"
               className="block font-semibold text-slate-900 mb-1.5"
             >
-              Place or Address (Required)
+              {a.placeLabel}
             </label>
             <input
               id="appt-place"
               type="text"
               value={placeInput}
               onChange={(e) => setPlaceInput(e.target.value)}
-              placeholder="For example: Community Clinic, Room 204"
+              placeholder={a.placePlaceholder}
               className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
               required
             />
@@ -345,14 +359,14 @@ export function AppointmentReminders({
                 htmlFor="appt-contact-name"
                 className="block font-semibold text-slate-900 mb-1.5"
               >
-                Contact Person (Optional)
+                {a.contactNameLabel}
               </label>
               <input
                 id="appt-contact-name"
                 type="text"
                 value={contactNameInput}
                 onChange={(e) => setContactNameInput(e.target.value)}
-                placeholder="For example: Clinic Reception"
+                placeholder={a.contactNamePlaceholder}
                 className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 focus:border-[#0f5c5c]"
               />
             </div>
@@ -362,14 +376,14 @@ export function AppointmentReminders({
                 htmlFor="appt-contact-phone"
                 className="block font-semibold text-slate-900 mb-1.5"
               >
-                Contact Phone (Optional)
+                {a.contactPhoneLabel}
               </label>
               <input
                 id="appt-contact-phone"
                 type="tel"
                 value={contactPhoneInput}
                 onChange={(e) => setContactPhoneInput(e.target.value)}
-                placeholder="For example: 555-0195"
+                placeholder={a.contactPhonePlaceholder}
                 className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 tabular-nums focus:border-[#0f5c5c]"
               />
             </div>
@@ -381,29 +395,28 @@ export function AppointmentReminders({
               onClick={() => {
                 setShowForm(false);
                 setEditingId(null);
-                setFormError('');
+                setFormErrorKey('none');
               }}
               className="w-full sm:w-auto min-h-[52px] px-5 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               className="w-full sm:w-auto min-h-[52px] px-6 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747]"
             >
-              {editingId ? 'Save Changes' : 'Save Appointment'}
+              {editingId ? t.common.saveChanges : a.saveBtn}
             </button>
           </div>
         </form>
       )}
 
-      {/* Upcoming Chronological List */}
       <section aria-labelledby="upcoming-appts-heading" className="space-y-4">
         <h2
           id="upcoming-appts-heading"
           className="text-xl sm:text-2xl font-bold text-slate-900"
         >
-          Upcoming Appointments &amp; Visits
+          {a.upcomingHeading}
         </h2>
 
         {upcomingItems.length === 0 ? (
@@ -416,12 +429,9 @@ export function AppointmentReminders({
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
               <h3 className="text-xl font-bold text-slate-900">
-                No upcoming appointments or visits
+                {a.emptyTitle}
               </h3>
-              <p className="text-slate-700">
-                Tap "Add Appointment" above to save a doctor visit, community
-                event, or family gathering.
-              </p>
+              <p className="text-slate-700">{a.emptyDesc}</p>
             </div>
           </div>
         ) : (
@@ -433,14 +443,14 @@ export function AppointmentReminders({
               >
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-[#0f5c5c]">
-                    {appt.category}
+                    {t.categories[appt.category]}
                   </p>
                   <h3 className="text-xl font-bold text-slate-900">
                     {appt.title}
                   </h3>
                   <p className="text-base font-semibold text-slate-800 tabular-nums">
-                    {formatReadableDate(appt.date)} ·{' '}
-                    {formatTime12h(appt.time)}
+                    {formatReadableDate(appt.date, language)} ·{' '}
+                    {formatTime12h(appt.time, language)}
                   </p>
                 </div>
 
@@ -459,7 +469,7 @@ export function AppointmentReminders({
                         aria-hidden="true"
                       />
                       <span className="tabular-nums">
-                        {appt.contactName || 'Contact'}
+                        {appt.contactName || t.common.contactLabel}
                         {appt.contactPhone ? ` · ${appt.contactPhone}` : ''}
                       </span>
                     </div>
@@ -473,7 +483,7 @@ export function AppointmentReminders({
                     className="inline-flex items-center justify-center gap-2 min-h-[52px] px-5 py-3 rounded-xl bg-[#166534] text-white font-bold hover:bg-[#14532d] active:scale-[0.98] transition-all"
                   >
                     <Check className="w-5 h-5" aria-hidden="true" />
-                    <span>Mark Complete</span>
+                    <span>{a.markComplete}</span>
                   </button>
 
                   {appt.contactPhone && (
@@ -482,7 +492,7 @@ export function AppointmentReminders({
                       className="inline-flex items-center justify-center gap-2 min-h-[52px] px-5 py-3 rounded-xl bg-[#0f5c5c] text-white font-semibold hover:bg-[#0b4747]"
                     >
                       <Phone className="w-5 h-5" aria-hidden="true" />
-                      <span>Call Contact</span>
+                      <span>{a.callContact}</span>
                     </a>
                   )}
 
@@ -493,7 +503,7 @@ export function AppointmentReminders({
                       className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
                     >
                       <Edit3 className="w-4 h-4" aria-hidden="true" />
-                      <span>Edit</span>
+                      <span>{t.common.edit}</span>
                     </button>
                     <button
                       type="button"
@@ -501,7 +511,7 @@ export function AppointmentReminders({
                       className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-red-300 bg-red-50 text-red-900 font-semibold hover:bg-red-100"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>Delete</span>
+                      <span>{t.common.delete}</span>
                     </button>
                   </div>
                 </div>
@@ -511,7 +521,6 @@ export function AppointmentReminders({
         )}
       </section>
 
-      {/* Completed Appointments Toggle */}
       {completedItems.length > 0 && (
         <section className="space-y-4 pt-2">
           <button
@@ -521,8 +530,8 @@ export function AppointmentReminders({
             className="min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
           >
             {showCompleted
-              ? `Hide Completed (${completedItems.length})`
-              : `Show Completed (${completedItems.length})`}
+              ? a.hideCompleted(completedItems.length)
+              : a.showCompleted(completedItems.length)}
           </button>
 
           {showCompleted && (
@@ -534,14 +543,14 @@ export function AppointmentReminders({
                 >
                   <div className="space-y-1">
                     <p className="text-sm font-bold text-[#166534]">
-                      Completed · {appt.category}
+                      {a.completedPrefix} · {t.categories[appt.category]}
                     </p>
                     <h3 className="text-lg font-bold text-slate-900">
                       {appt.title}
                     </h3>
                     <p className="text-sm text-slate-700 tabular-nums">
-                      {formatReadableDate(appt.date)} ·{' '}
-                      {formatTime12h(appt.time)} · {appt.place}
+                      {formatReadableDate(appt.date, language)} ·{' '}
+                      {formatTime12h(appt.time, language)} · {appt.place}
                     </p>
                   </div>
 
@@ -551,7 +560,7 @@ export function AppointmentReminders({
                       onClick={() => toggleComplete(appt.id)}
                       className="min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
                     >
-                      Mark Upcoming
+                      {a.markUpcoming}
                     </button>
                     <button
                       type="button"
@@ -559,7 +568,7 @@ export function AppointmentReminders({
                       className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-xl border border-red-300 bg-red-50 text-red-900 font-semibold hover:bg-red-100"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>Delete</span>
+                      <span>{t.common.delete}</span>
                     </button>
                   </div>
                 </article>
@@ -576,20 +585,16 @@ export function AppointmentReminders({
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl border-2 border-slate-300 bg-white text-slate-900 font-semibold hover:bg-slate-100"
         >
           <Home className="w-5 h-5" aria-hidden="true" />
-          <span>Return to Home Screen</span>
+          <span>{t.returnHome}</span>
         </button>
       </div>
 
       <ConfirmDialog
         open={itemToDelete !== null}
-        title="Delete Appointment?"
-        description={
-          itemToDelete
-            ? `Are you sure you want to delete "${itemToDelete.title}"?`
-            : ''
-        }
-        confirmLabel="Yes, Delete"
-        cancelLabel="Keep Item"
+        title={a.deleteTitle}
+        description={itemToDelete ? a.deleteDesc(itemToDelete.title) : ''}
+        confirmLabel={t.common.yesDelete}
+        cancelLabel={t.common.keepItem}
         tone="danger"
         onConfirm={confirmDelete}
         onCancel={() => setItemToDelete(null)}

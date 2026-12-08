@@ -1,6 +1,7 @@
 import {
   AppointmentItem,
   AppPreferences,
+  Language,
   MedicineReminder,
   TrustedContact,
   Weekday,
@@ -39,18 +40,32 @@ export function getCurrentTimeHHMM(date: Date = new Date()): string {
   return `${hours}:${minutes}`;
 }
 
-export function formatTime12h(time24: string): string {
+export function formatTime12h(time24: string, language: Language = 'en'): string {
   if (!time24 || !time24.includes(':')) return time24;
   const [hourStr, minuteStr] = time24.split(':');
   const hour = Number(hourStr);
   const minute = Number(minuteStr);
   if (Number.isNaN(hour) || Number.isNaN(minute)) return time24;
-  const period = hour >= 12 ? 'PM' : 'AM';
+
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
+  const minutePad = String(minute).padStart(2, '0');
+
+  if (language === 'kn') {
+    let knPeriod = 'ರಾತ್ರಿ';
+    if (hour >= 4 && hour < 12) knPeriod = 'ಬೆಳಿಗ್ಗೆ';
+    else if (hour >= 12 && hour < 17) knPeriod = 'ಮಧ್ಯಾಹ್ನ';
+    else if (hour >= 17 && hour < 20) knPeriod = 'ಸಂಜೆ';
+    return `${knPeriod} ${hour12}:${minutePad}`;
+  }
+
+  const period = hour >= 12 ? 'PM' : 'AM';
+  return `${hour12}:${minutePad} ${period}`;
 }
 
-export function formatReadableDate(dateStr: string): string {
+export function formatReadableDate(
+  dateStr: string,
+  language: Language = 'en'
+): string {
   if (!dateStr) return '';
   const parts = dateStr.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;
@@ -58,21 +73,25 @@ export function formatReadableDate(dateStr: string): string {
   const todayKey = getTodayDateKey();
   const tomorrowKey = getOffsetDateKey(1);
 
-  const formatted = date.toLocaleDateString(undefined, {
+  const locale = language === 'kn' ? 'kn-IN' : 'en-US';
+  const formatted = date.toLocaleDateString(locale, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
 
-  if (dateStr === todayKey) return `Today (${formatted})`;
-  if (dateStr === tomorrowKey) return `Tomorrow (${formatted})`;
+  if (dateStr === todayKey) {
+    return `${language === 'kn' ? 'ಇಂದು' : 'Today'} (${formatted})`;
+  }
+  if (dateStr === tomorrowKey) {
+    return `${language === 'kn' ? 'ನಾಳೆ' : 'Tomorrow'} (${formatted})`;
+  }
   return formatted;
 }
 
 export function sanitizePhoneForHref(phone: string): string {
-  const cleaned = phone.replace(/[^\d+]/g, '');
-  return cleaned;
+  return phone.replace(/[^\d+]/g, '');
 }
 
 export function isValidPhoneInput(phone: string): boolean {
@@ -136,6 +155,21 @@ export function getDefaultPreferences(): AppPreferences {
   return {
     textSize: 'standard',
     notificationsEnabled: false,
+    language: 'en',
+  };
+}
+
+export function readPreferences(): AppPreferences {
+  const stored = readFromStorage<Partial<AppPreferences>>(
+    STORAGE_KEYS.PREFERENCES,
+    {}
+  );
+  return {
+    ...getDefaultPreferences(),
+    ...stored,
+    language: stored.language === 'kn' ? 'kn' : 'en',
+    textSize: stored.textSize === 'large' ? 'large' : 'standard',
+    notificationsEnabled: Boolean(stored.notificationsEnabled),
   };
 }
 
